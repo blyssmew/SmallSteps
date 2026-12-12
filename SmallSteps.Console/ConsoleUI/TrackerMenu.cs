@@ -4,6 +4,7 @@
 namespace SmallSteps.Console.ConsoleUI
 {
     using System;
+    using System.Linq;
     using System.Collections.Generic;
     using SmallSteps.Application.Trackers;
     using SmallSteps.Domain.Fields;
@@ -74,37 +75,104 @@ namespace SmallSteps.Console.ConsoleUI
 
         private void DisplayTrackerList()
         {
-            Console.Clear();
+            bool isRunning = true;
 
-            Console.WriteLine("================================");
-            Console.WriteLine("           MY TRACKERS");
-            Console.WriteLine("================================");
-            Console.WriteLine();
-
-            IReadOnlyList<Tracker> trackers = _getAllTrackersUseCase.Execute();
-
-            if (trackers.Count == 0)
+            while (isRunning)
             {
-                Console.WriteLine("You don't have any trackers yet.");
-            }
-            else
-            {
+                Console.Clear();
+
+                Console.WriteLine("================================");
+                Console.WriteLine("           MY TRACKERS");
+                Console.WriteLine("================================");
+                Console.WriteLine();
+
+                IReadOnlyList<Tracker> trackers = _getAllTrackersUseCase.Execute();
+
+                if (trackers.Count == 0)
+                {
+                    Console.WriteLine("You don't have any trackers yet.");
+                    Pause();
+                    return;
+                }
+
                 for (int i = 0; i < trackers.Count; i++)
                 {
-                    Tracker tracker = trackers[i];
+                    Console.WriteLine($"{i + 1}. {trackers[i].Name}");
+                }
 
-                    Console.WriteLine($"{i + 1}. {tracker.Name}");
+                Console.WriteLine();
+                Console.WriteLine("0. Back");
+                Console.WriteLine();
+                Console.Write("Select a tracker: ");
 
-                    foreach (FieldDefinition field in tracker.Fields)
-                    {
-                        Console.WriteLine($"   - {field.Name} ({field.Type})");
-                    }
+                string? choice = Console.ReadLine();
 
-                    Console.WriteLine();
+                if (choice is null || choice == "0")
+                {
+                    isRunning = false;
+                }
+                else if (int.TryParse(choice, out int selectedNumber)
+                    && selectedNumber >= 1
+                    && selectedNumber <= trackers.Count)
+                {
+                    Tracker selectedTracker = trackers[selectedNumber - 1];
+
+                    DisplayTrackerDetails(selectedTracker);
+                }
+                else
+                {
+                    Console.WriteLine("Invalid tracker selection.");
+                    Pause();
                 }
             }
+        }
 
-            Pause();
+        private static void DisplayTrackerDetails(Tracker tracker)
+        {
+            bool isRunning = true;
+
+            while (isRunning)
+            {
+                Console.Clear();
+
+                Console.WriteLine("================================");
+                Console.WriteLine($"       {tracker.Name.ToUpper()}");
+                Console.WriteLine("================================");
+                Console.WriteLine();
+
+                Console.WriteLine($"Name: {tracker.Name}");
+                Console.WriteLine($"Status: {(tracker.IsArchived ? "Archived" : "Active")}");
+                Console.WriteLine($"Fields: {tracker.Fields.Count}");
+
+                Console.WriteLine();
+                Console.WriteLine("TRACKER FIELDS");
+                Console.WriteLine();
+
+                foreach (FieldDefinition field in tracker.Fields.OrderBy(field => field.DisplayOrder))
+                {
+                    Console.WriteLine($"- {field.Name} ({field.Type})");
+                }
+
+                Console.WriteLine();
+                Console.WriteLine("0. Back");
+                Console.WriteLine();
+                Console.Write("Choose an option: ");
+
+                string? choice = Console.ReadLine();
+
+                switch (choice)
+                {
+                    case "0":
+                    case null:
+                        isRunning = false;
+                        break;
+
+                    default:
+                        Console.WriteLine("Invalid option.");
+                        Pause();
+                        break;
+                }
+            }
         }
 
         private void CreateTracker()
