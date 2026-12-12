@@ -14,14 +14,20 @@ namespace SmallSteps.Console.ConsoleUI
     {
         private readonly CreateTrackerUseCase _createTrackerUseCase;
         private readonly GetAllTrackersUseCase _getAllTrackersUseCase;
+        private readonly EntryMenu _entryMenu;
 
-        public TrackerMenu(CreateTrackerUseCase createTrackerUseCase, GetAllTrackersUseCase getAllTrackersUseCase)
+        public TrackerMenu(
+            CreateTrackerUseCase createTrackerUseCase,
+            GetAllTrackersUseCase getAllTrackersUseCase,
+            EntryMenu entryMenu)
         {
             ArgumentNullException.ThrowIfNull(createTrackerUseCase);
             ArgumentNullException.ThrowIfNull(getAllTrackersUseCase);
+            ArgumentNullException.ThrowIfNull(entryMenu);
 
             _createTrackerUseCase = createTrackerUseCase;
             _getAllTrackersUseCase = getAllTrackersUseCase;
+            _entryMenu = entryMenu;
         }
 
         public void Run()
@@ -127,7 +133,7 @@ namespace SmallSteps.Console.ConsoleUI
             }
         }
 
-        private static void DisplayTrackerDetails(Tracker tracker)
+        private void DisplayTrackerDetails(Tracker tracker)
         {
             bool isRunning = true;
 
@@ -154,6 +160,8 @@ namespace SmallSteps.Console.ConsoleUI
                 }
 
                 Console.WriteLine();
+                Console.WriteLine("1. Add an entry");
+                Console.WriteLine();
                 Console.WriteLine("0. Back");
                 Console.WriteLine();
                 Console.Write("Choose an option: ");
@@ -162,6 +170,10 @@ namespace SmallSteps.Console.ConsoleUI
 
                 switch (choice)
                 {
+                    case "1":
+                        _entryMenu.AddEntry(tracker);
+                        break;
+
                     case "0":
                     case null:
                         isRunning = false;

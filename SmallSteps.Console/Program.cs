@@ -3,6 +3,7 @@
 
 namespace SmallSteps.Console
 {
+    using SmallSteps.Application.Entries;
     using SmallSteps.Application.Trackers;
     using SmallSteps.Console.ConsoleUI;
     using SmallSteps.Console.Storage;
@@ -13,13 +14,19 @@ namespace SmallSteps.Console
         {
             // Repositories
             InMemoryTrackerRepository trackerRepository = new();
+            InMemoryEntryRepository entryRepository = new();
 
-            // UseCases
+            // Tracker UseCases
             CreateTrackerUseCase createTrackerUseCase = new(trackerRepository);
             GetAllTrackersUseCase getAllTrackersUseCase = new(trackerRepository);
 
+            // Entry UseCases
+            AddEntryUseCase addEntryUseCase = new(trackerRepository, entryRepository);
+
             // Console UI
-            TrackerMenu trackerMenu = new(createTrackerUseCase, getAllTrackersUseCase);
+            EntryMenu entryMenu = new(addEntryUseCase);
+
+            TrackerMenu trackerMenu = new(createTrackerUseCase, getAllTrackersUseCase, entryMenu);
 
             ConsoleApp app = new(trackerMenu);
             app.Run();
