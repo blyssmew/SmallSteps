@@ -3,13 +3,16 @@
 
 namespace SmallSteps.Application.Abstractions
 {
-    using SmallSteps.Domain.Entries;
+    using System;
     using System.Collections.Generic;
+    using SmallSteps.Domain.Entries;
 
     public interface IEntryRepository
     {
         void Add(Entry entry);
 
         IReadOnlyList<Entry> GetByTrackerId(Guid trackerId);
+
+        bool Remove(Guid entryId);
     }
 }

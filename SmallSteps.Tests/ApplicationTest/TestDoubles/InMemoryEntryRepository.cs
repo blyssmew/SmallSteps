@@ -25,6 +25,13 @@ namespace SmallSteps.Tests.ApplicationTest.TestDoubles
             _entries.Add(entry);
         }
 
+        public bool Remove(Guid entryId)
+        {
+            int removedCount = _entries.RemoveAll(entry => entry.Id == entryId);
+
+            return removedCount > 0;
+        }
+
         public IReadOnlyList<Entry> GetByTrackerId(Guid trackerId)
         {
             return _entries.Where(entry => entry.TrackerId == trackerId).ToList();
