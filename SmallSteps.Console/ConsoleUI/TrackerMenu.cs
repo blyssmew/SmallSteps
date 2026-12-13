@@ -14,22 +14,34 @@ namespace SmallSteps.Console.ConsoleUI
     {
         private readonly CreateTrackerUseCase _createTrackerUseCase;
         private readonly GetAllTrackersUseCase _getAllTrackersUseCase;
+        private readonly RenameTrackerUseCase _renameTrackerUseCase;
+        private readonly ArchiveTrackerUseCase _archiveTrackerUseCase;
+        private readonly RestoreTrackerUseCase _restoreTrackerUseCase;
         private readonly EntryMenu _entryMenu;
         private readonly HistoryMenu _historyMenu;
 
         public TrackerMenu(
             CreateTrackerUseCase createTrackerUseCase,
             GetAllTrackersUseCase getAllTrackersUseCase,
+            RenameTrackerUseCase renameTrackerUseCase,
+            ArchiveTrackerUseCase archiveTrackerUseCase,
+            RestoreTrackerUseCase restoreTrackerUseCase,
             EntryMenu entryMenu,
             HistoryMenu historyMenu)
         {
             ArgumentNullException.ThrowIfNull(createTrackerUseCase);
             ArgumentNullException.ThrowIfNull(getAllTrackersUseCase);
+            ArgumentNullException.ThrowIfNull(renameTrackerUseCase);
+            ArgumentNullException.ThrowIfNull(archiveTrackerUseCase);
+            ArgumentNullException.ThrowIfNull(restoreTrackerUseCase);
             ArgumentNullException.ThrowIfNull(entryMenu);
             ArgumentNullException.ThrowIfNull(historyMenu);
 
             _createTrackerUseCase = createTrackerUseCase;
             _getAllTrackersUseCase = getAllTrackersUseCase;
+            _renameTrackerUseCase = renameTrackerUseCase;
+            _archiveTrackerUseCase = archiveTrackerUseCase;
+            _restoreTrackerUseCase = restoreTrackerUseCase;
             _entryMenu = entryMenu;
             _historyMenu = historyMenu;
         }
@@ -47,10 +59,14 @@ namespace SmallSteps.Console.ConsoleUI
                 switch (choice)
                 {
                     case "1":
-                        DisplayTrackerList();
+                        DisplayTrackerList(false);
                         break;
 
                     case "2":
+                        DisplayTrackerList(true);
+                        break;
+
+                    case "3":
                         CreateTracker();
                         break;
 
@@ -69,45 +85,58 @@ namespace SmallSteps.Console.ConsoleUI
 
         private static void DisplayMenu()
         {
-            Console.Clear();
+            ClearScreen();
 
             Console.WriteLine("================================");
             Console.WriteLine("         MANAGE TRACKERS");
             Console.WriteLine("================================");
             Console.WriteLine();
-            Console.WriteLine("1. View trackers");
-            Console.WriteLine("2. Create a tracker");
+            Console.WriteLine("1. View active trackers");
+            Console.WriteLine("2. View archived trackers");
+            Console.WriteLine("3. Create a tracker");
             Console.WriteLine();
             Console.WriteLine("0. Back");
             Console.WriteLine();
             Console.Write("Choose an option: ");
         }
 
-        private void DisplayTrackerList()
+        private void DisplayTrackerList(bool showArchived)
         {
             bool isRunning = true;
 
             while (isRunning)
             {
-                Console.Clear();
+                ClearScreen();
 
                 Console.WriteLine("================================");
-                Console.WriteLine("           MY TRACKERS");
+                Console.WriteLine(showArchived
+                    ? "        ARCHIVED TRACKERS"
+                    : "         ACTIVE TRACKERS");
                 Console.WriteLine("================================");
                 Console.WriteLine();
 
-                IReadOnlyList<Tracker> trackers = _getAllTrackersUseCase.Execute();
+                IReadOnlyList<Tracker> allTrackers = _getAllTrackersUseCase.Execute();
+
+                List<Tracker> trackers = allTrackers
+                    .Where(tracker => tracker.IsArchived == showArchived)
+                    .ToList();
 
                 if (trackers.Count == 0)
                 {
-                    Console.WriteLine("You don't have any trackers yet.");
+                    Console.WriteLine(showArchived
+                        ? "No archived trackers."
+                        : "No active trackers.");
+
                     Pause();
                     return;
                 }
 
                 for (int i = 0; i < trackers.Count; i++)
                 {
-                    Console.WriteLine($"{i + 1}. {trackers[i].Name}");
+                    Tracker tracker = trackers[i];
+
+                    Console.WriteLine($"{i + 1}. {tracker.Name}");
+                    Console.WriteLine($"   Fields: {tracker.Fields.Count}");
                 }
 
                 Console.WriteLine();
@@ -143,7 +172,7 @@ namespace SmallSteps.Console.ConsoleUI
 
             while (isRunning)
             {
-                Console.Clear();
+                ClearScreen();
 
                 Console.WriteLine("================================");
                 Console.WriteLine($"       {tracker.Name.ToUpper()}");
@@ -164,8 +193,21 @@ namespace SmallSteps.Console.ConsoleUI
                 }
 
                 Console.WriteLine();
-                Console.WriteLine("1. Add an entry");
-                Console.WriteLine("2. View history");
+
+                if (tracker.IsArchived)
+                {
+                    Console.WriteLine("1. View history");
+                    Console.WriteLine("2. Rename tracker");
+                    Console.WriteLine("3. Restore tracker");
+                }
+                else
+                {
+                    Console.WriteLine("1. Add an entry");
+                    Console.WriteLine("2. View history");
+                    Console.WriteLine("3. Rename tracker");
+                    Console.WriteLine("4. Archive tracker");
+                }
+
                 Console.WriteLine();
                 Console.WriteLine("0. Back");
                 Console.WriteLine();
@@ -175,11 +217,38 @@ namespace SmallSteps.Console.ConsoleUI
 
                 switch (choice)
                 {
+                    case "1" when tracker.IsArchived:
+                        _historyMenu.ShowHistory(tracker);
+                        break;
+
                     case "1":
                         _entryMenu.AddEntry(tracker);
                         break;
+
+                    case "2" when tracker.IsArchived:
+                        RenameTracker(tracker);
+                        break;
+
                     case "2":
                         _historyMenu.ShowHistory(tracker);
+                        break;
+
+                    case "3" when tracker.IsArchived:
+                        if (RestoreTracker(tracker))
+                        {
+                            isRunning = false;
+                        }
+                        break;
+
+                    case "3":
+                        RenameTracker(tracker);
+                        break;
+
+                    case "4" when !tracker.IsArchived:
+                        if (ArchiveTracker(tracker))
+                        {
+                            isRunning = false;
+                        }
                         break;
 
                     case "0":
@@ -197,7 +266,7 @@ namespace SmallSteps.Console.ConsoleUI
 
         private void CreateTracker()
         {
-            Console.Clear();
+            ClearScreen();
 
             Console.WriteLine("================================");
             Console.WriteLine("          NEW TRACKER");
@@ -276,6 +345,101 @@ namespace SmallSteps.Console.ConsoleUI
             Pause();
         }
 
+        private void RenameTracker(Tracker tracker)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Current name: {tracker.Name}");
+            Console.Write("New tracker name: ");
+
+            string? newName = Console.ReadLine();
+
+            try
+            {
+                Tracker renamedTracker = _renameTrackerUseCase.Execute(
+                    tracker.Id,
+                    newName ?? string.Empty);
+
+                Console.WriteLine();
+                Console.WriteLine($"Tracker renamed to '{renamedTracker.Name}'.");
+            }
+            catch (ArgumentException exception)
+            {
+                Console.WriteLine($"Could not rename tracker: {exception.Message}");
+            }
+            catch (KeyNotFoundException exception)
+            {
+                Console.WriteLine($"Could not rename tracker: {exception.Message}");
+            }
+
+            Pause();
+        }
+
+        private bool ArchiveTracker(Tracker tracker)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Archive '{tracker.Name}'?");
+            Console.Write("Confirm (y/n): ");
+
+            string? choice = Console.ReadLine()?.Trim();
+
+            if (!string.Equals(choice, "y", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("Archiving cancelled.");
+                Pause();
+                return false;
+            }
+
+            try
+            {
+                _archiveTrackerUseCase.Execute(tracker.Id);
+
+                Console.WriteLine();
+                Console.WriteLine("Tracker archived successfully.");
+
+                Pause();
+                return true;
+            }
+            catch (KeyNotFoundException exception)
+            {
+                Console.WriteLine($"Could not archive tracker: {exception.Message}");
+                Pause();
+                return false;
+            }
+        }
+
+        private bool RestoreTracker(Tracker tracker)
+        {
+            Console.WriteLine();
+            Console.WriteLine($"Restore '{tracker.Name}'?");
+            Console.Write("Confirm (y/n): ");
+
+            string? choice = Console.ReadLine()?.Trim();
+
+            if (!string.Equals(choice, "y", StringComparison.OrdinalIgnoreCase))
+            {
+                Console.WriteLine("Restoration cancelled.");
+                Pause();
+                return false;
+            }
+
+            try
+            {
+                _restoreTrackerUseCase.Execute(tracker.Id);
+
+                Console.WriteLine();
+                Console.WriteLine("Tracker restored successfully.");
+
+                Pause();
+                return true;
+            }
+            catch (KeyNotFoundException exception)
+            {
+                Console.WriteLine($"Could not restore tracker: {exception.Message}");
+                Pause();
+                return false;
+            }
+        }
+
         private static bool TryReadFieldType(out FieldType fieldType)
         {
             fieldType = default;
@@ -323,6 +487,13 @@ namespace SmallSteps.Console.ConsoleUI
             Console.WriteLine();
             Console.WriteLine("Press Enter to continue...");
             Console.ReadLine();
+        }
+
+        public static void ClearScreen()
+        {
+            Console.Clear();
+            Console.Write("\u001b[H\u001b[2J\u001b[3J");
+            Console.SetCursorPosition(0, 0);
         }
     }
 }

@@ -77,7 +77,7 @@ namespace SmallSteps.Console.ConsoleUI
 
         private static void DisplayEntry(Entry entry, Tracker tracker)
         {
-            Console.Clear();
+            ClearScreen();
 
             Console.WriteLine("================================");
             Console.WriteLine("          ENTRY DETAILS");
@@ -159,6 +159,13 @@ namespace SmallSteps.Console.ConsoleUI
             Console.WriteLine();
             Console.WriteLine("Press Enter to continue...");
             Console.ReadLine();
+        }
+
+        public static void ClearScreen()
+        {
+            Console.Clear();
+            Console.Write("\u001b[H\u001b[2J\u001b[3J");
+            Console.SetCursorPosition(0, 0);
         }
     }
 }

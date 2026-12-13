@@ -19,6 +19,9 @@ namespace SmallSteps.Console
             // Tracker UseCases
             CreateTrackerUseCase createTrackerUseCase = new(trackerRepository);
             GetAllTrackersUseCase getAllTrackersUseCase = new(trackerRepository);
+            RenameTrackerUseCase renameTrackerUseCase = new(trackerRepository);
+            ArchiveTrackerUseCase archiveTrackerUseCase = new(trackerRepository);
+            RestoreTrackerUseCase restoreTrackerUseCase = new(trackerRepository);
 
             // Entry UseCases
             AddEntryUseCase addEntryUseCase = new(trackerRepository, entryRepository);
@@ -36,7 +39,7 @@ namespace SmallSteps.Console
 
             HistoryMenu historyMenu = new(getTrackerHistoryUseCase, entryDetailMenu);
 
-            TrackerMenu trackerMenu = new(createTrackerUseCase, getAllTrackersUseCase, entryMenu, historyMenu);
+            TrackerMenu trackerMenu = new(createTrackerUseCase, getAllTrackersUseCase, renameTrackerUseCase, archiveTrackerUseCase, restoreTrackerUseCase, entryMenu, historyMenu);
 
             ConsoleApp app = new(trackerMenu);
             app.Run();
