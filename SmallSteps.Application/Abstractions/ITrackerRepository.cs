@@ -9,6 +9,7 @@ namespace SmallSteps.Application.Abstractions
     public interface ITrackerRepository
     {
         void Add(Tracker tracker);
+        void Update(Tracker tracker);
 
         Tracker? GetById(Guid id);
 

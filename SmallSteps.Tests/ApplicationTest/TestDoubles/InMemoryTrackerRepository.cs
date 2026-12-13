@@ -25,6 +25,18 @@ namespace SmallSteps.Tests.ApplicationTest.TestDoubles
             _trackers.Add(tracker.Id, tracker);
         }
 
+        public void Update(Tracker tracker)
+        {
+            ArgumentNullException.ThrowIfNull(tracker);
+
+            if (!_trackers.ContainsKey(tracker.Id))
+            {
+                throw new KeyNotFoundException("The tracker was not found.");
+            }
+
+            _trackers[tracker.Id] = tracker;
+        }
+
         public Tracker? GetById(Guid id)
         {
             return _trackers.TryGetValue(id, out Tracker? tracker) ? tracker : null;

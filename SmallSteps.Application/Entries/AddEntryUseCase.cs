@@ -31,6 +31,12 @@ namespace SmallSteps.Application.Entries
 
             Tracker tracker = _trackerRepository.GetById(trackerId) ?? throw new KeyNotFoundException("The tracker was not found.");
 
+            if (tracker.IsArchived)
+            {
+                throw new InvalidOperationException(
+                    "Cannot add entries to an archived tracker.");
+            }
+
             // Verify that every provided answer belongs to a field of the tracker.
             foreach (Guid fieldId in answers.Keys)
             {

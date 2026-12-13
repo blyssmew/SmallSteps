@@ -143,5 +143,19 @@ namespace SmallSteps.Tests.ApplicationTest.Entries
 
             Assert.Equal(0, _entryRepository.Count);
         }
+
+        [Fact]
+        public void Execute_ShouldRejectArchivedTracker()
+        {
+            _tracker.Archive();
+
+            Assert.Throws<InvalidOperationException>(
+                () => _useCase.Execute(
+                    _tracker.Id,
+                    DateTimeOffset.UtcNow,
+                    new Dictionary<Guid, object>()));
+
+            Assert.Equal(0, _entryRepository.Count);
+        }
     }
 }
