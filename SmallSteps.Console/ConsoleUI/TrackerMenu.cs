@@ -15,19 +15,23 @@ namespace SmallSteps.Console.ConsoleUI
         private readonly CreateTrackerUseCase _createTrackerUseCase;
         private readonly GetAllTrackersUseCase _getAllTrackersUseCase;
         private readonly EntryMenu _entryMenu;
+        private readonly HistoryMenu _historyMenu;
 
         public TrackerMenu(
             CreateTrackerUseCase createTrackerUseCase,
             GetAllTrackersUseCase getAllTrackersUseCase,
-            EntryMenu entryMenu)
+            EntryMenu entryMenu,
+            HistoryMenu historyMenu)
         {
             ArgumentNullException.ThrowIfNull(createTrackerUseCase);
             ArgumentNullException.ThrowIfNull(getAllTrackersUseCase);
             ArgumentNullException.ThrowIfNull(entryMenu);
+            ArgumentNullException.ThrowIfNull(historyMenu);
 
             _createTrackerUseCase = createTrackerUseCase;
             _getAllTrackersUseCase = getAllTrackersUseCase;
             _entryMenu = entryMenu;
+            _historyMenu = historyMenu;
         }
 
         public void Run()
@@ -161,6 +165,7 @@ namespace SmallSteps.Console.ConsoleUI
 
                 Console.WriteLine();
                 Console.WriteLine("1. Add an entry");
+                Console.WriteLine("2. View history");
                 Console.WriteLine();
                 Console.WriteLine("0. Back");
                 Console.WriteLine();
@@ -172,6 +177,9 @@ namespace SmallSteps.Console.ConsoleUI
                 {
                     case "1":
                         _entryMenu.AddEntry(tracker);
+                        break;
+                    case "2":
+                        _historyMenu.ShowHistory(tracker);
                         break;
 
                     case "0":
