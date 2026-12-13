@@ -15,12 +15,15 @@ namespace SmallSteps.Console.ConsoleUI
     public class EntryMenu
     {
         private readonly AddEntryUseCase _addEntryUseCase;
+        private readonly UpdateEntryUseCase _updateEntryUseCase;
 
-        public EntryMenu(AddEntryUseCase addEntryUseCase)
+        public EntryMenu(AddEntryUseCase addEntryUseCase, UpdateEntryUseCase updateEntryUseCase)
         {
             ArgumentNullException.ThrowIfNull(addEntryUseCase);
+            ArgumentNullException.ThrowIfNull(updateEntryUseCase);
 
             _addEntryUseCase = addEntryUseCase;
+            _updateEntryUseCase = updateEntryUseCase;
         }
 
         public void AddEntry(Tracker tracker)
@@ -75,6 +78,115 @@ namespace SmallSteps.Console.ConsoleUI
             Pause();
         }
 
+        public void EditEntry(Entry entry, Tracker tracker)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+            ArgumentNullException.ThrowIfNull(tracker);
+
+            Console.Clear();
+
+            Console.WriteLine("================================");
+            Console.WriteLine("           EDIT ENTRY");
+            Console.WriteLine("================================");
+            Console.WriteLine();
+            Console.WriteLine($"Tracker: {tracker.Name}");
+            Console.WriteLine();
+
+            DateTimeOffset date = ReadUpdatedEntryDate(entry.Date);
+
+            Dictionary<Guid, object?> answers = new();
+
+            Console.WriteLine();
+            Console.WriteLine("Update your field responses.");
+            Console.WriteLine();
+
+            foreach (FieldDefinition field in tracker.Fields.OrderBy(field => field.DisplayOrder))
+            {
+                int choice = ReadEditChoice(field);
+
+                switch (choice)
+                {
+                    case 1:
+                        if (TryReadAnswer(field, out object? answer))
+                        {
+                            answers[field.Id] = answer;
+                        }
+                        else
+                        {
+                            Console.WriteLine("Keeping existing answer.");
+                        }
+
+                        break;
+
+                    case 2:
+                        answers[field.Id] = null;
+                        Console.WriteLine("Answer will be cleared.");
+                        break;
+
+                    case 0:
+                        Console.WriteLine("Keeping existing answer.");
+                        break;
+                }
+
+                Console.WriteLine();
+            }
+
+            try
+            {
+                Entry updatedEntry = _updateEntryUseCase.Execute(tracker.Id, entry.Id, date, answers);
+
+                Console.WriteLine("Entry updated successfully!");
+                Console.WriteLine($"Date: {updatedEntry.Date.ToLocalTime():g}");
+            }
+            catch (ArgumentException exception)
+            {
+                Console.WriteLine($"Could not update entry: {exception.Message}");
+            }
+            catch (KeyNotFoundException exception)
+            {
+                Console.WriteLine($"Could not update entry: {exception.Message}");
+            }
+            catch (InvalidOperationException exception)
+            {
+                Console.WriteLine($"Could not update entry: {exception.Message}");
+            }
+
+            Pause();
+        }
+
+        private static int ReadEditChoice(FieldDefinition field)
+        {
+            while (true)
+            {
+                Console.WriteLine($"Update \"{field.Name}\"?");
+                Console.WriteLine("1. Change answer");
+                Console.WriteLine("2. Clear answer");
+                Console.WriteLine("0. Keep current answer");
+                Console.WriteLine();
+                Console.Write("Choose an option: ");
+
+                string? choice = Console.ReadLine();
+
+                switch (choice)
+                {
+                    case "1":
+                        return 1;
+
+                    case "2":
+                        return 2;
+
+                    case "0":
+                    case null:
+                        return 0;
+
+                    default:
+                        Console.WriteLine("Invalid option.");
+                        Console.WriteLine();
+                        break;
+                }
+            }
+        }
+
         private static DateTimeOffset ReadEntryDate()
         {
             while (true)
@@ -88,15 +200,9 @@ namespace SmallSteps.Console.ConsoleUI
                     return DateTimeOffset.Now;
                 }
 
-                if (DateOnly.TryParseExact(
-                    input,
-                    "yyyy-MM-dd",
-                    CultureInfo.InvariantCulture,
-                    DateTimeStyles.None,
-                    out DateOnly date))
+                if (DateOnly.TryParseExact(input, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
                 {
                     DateTime localDateTime = date.ToDateTime(TimeOnly.MinValue);
-
                     TimeSpan offset = TimeZoneInfo.Local.GetUtcOffset(localDateTime);
 
                     return new DateTimeOffset(localDateTime, offset);
@@ -106,9 +212,33 @@ namespace SmallSteps.Console.ConsoleUI
             }
         }
 
-        private static bool TryReadAnswer(
-            FieldDefinition field,
-            out object? answer)
+        private static DateTimeOffset ReadUpdatedEntryDate(DateTimeOffset currentDate)
+        {
+            while (true)
+            {
+                Console.WriteLine($"Current date: {currentDate.ToLocalTime():d}");
+                Console.Write("New date (yyyy-MM-dd, Enter to keep current): ");
+
+                string? input = Console.ReadLine();
+
+                if (string.IsNullOrWhiteSpace(input))
+                {
+                    return currentDate;
+                }
+
+                if (DateOnly.TryParseExact(input, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateOnly date))
+                {
+                    DateTime localDateTime = date.ToDateTime(TimeOnly.MinValue);
+                    TimeSpan offset = TimeZoneInfo.Local.GetUtcOffset(localDateTime);
+
+                    return new DateTimeOffset(localDateTime, offset);
+                }
+
+                Console.WriteLine("Invalid date. Use yyyy-MM-dd.");
+            }
+        }
+
+        private static bool TryReadAnswer(FieldDefinition field, out object? answer)
         {
             answer = null;
 
@@ -124,15 +254,11 @@ namespace SmallSteps.Console.ConsoleUI
                     return TryReadText(field, out answer);
 
                 default:
-                    throw new ArgumentOutOfRangeException(
-                        nameof(field),
-                        "Unsupported field type.");
+                    throw new ArgumentOutOfRangeException(nameof(field), "Unsupported field type.");
             }
         }
 
-        private static bool TryReadCheckbox(
-            FieldDefinition field,
-            out object? answer)
+        private static bool TryReadCheckbox(FieldDefinition field, out object? answer)
         {
             answer = null;
 
@@ -163,9 +289,7 @@ namespace SmallSteps.Console.ConsoleUI
             }
         }
 
-        private static bool TryReadDuration(
-            FieldDefinition field,
-            out object? answer)
+        private static bool TryReadDuration(FieldDefinition field, out object? answer)
         {
             answer = null;
 

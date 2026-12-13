@@ -21,17 +21,18 @@ namespace SmallSteps.Console
             GetAllTrackersUseCase getAllTrackersUseCase = new(trackerRepository);
 
             // Entry UseCases
-            AddEntryUseCase addEntryUseCase = new(
-                trackerRepository,
-                entryRepository);
+            AddEntryUseCase addEntryUseCase = new(trackerRepository, entryRepository);
 
-            GetTrackerHistoryUseCase getTrackerHistoryUseCase = new(
-                trackerRepository,
-                entryRepository);
+            GetTrackerHistoryUseCase getTrackerHistoryUseCase = new(trackerRepository, entryRepository);
+
+            UpdateEntryUseCase updateEntryUseCase = new(trackerRepository, entryRepository);
+
+            DeleteEntryUseCase deleteEntryUseCase = new(trackerRepository, entryRepository);
 
             // Console UI
-            EntryMenu entryMenu = new(addEntryUseCase);
-            EntryDetailMenu entryDetailMenu = new();
+            EntryMenu entryMenu = new(addEntryUseCase, updateEntryUseCase);
+
+            EntryDetailMenu entryDetailMenu = new(entryMenu, deleteEntryUseCase);
 
             HistoryMenu historyMenu = new(getTrackerHistoryUseCase, entryDetailMenu);
 
