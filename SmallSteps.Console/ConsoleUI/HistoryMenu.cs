@@ -8,89 +8,80 @@ namespace SmallSteps.Console.ConsoleUI
     using System.Linq;
     using SmallSteps.Application.Entries;
     using SmallSteps.Domain.Entries;
-    using SmallSteps.Domain.Fields;
-    using SmallSteps.Domain.Responses;
     using SmallSteps.Domain.Trackers;
 
     public class HistoryMenu
     {
         private readonly GetTrackerHistoryUseCase _getTrackerHistoryUseCase;
+        private readonly EntryDetailMenu _entryDetailMenu;
 
-        public HistoryMenu(GetTrackerHistoryUseCase getTrackerHistoryUseCase)
+        public HistoryMenu(GetTrackerHistoryUseCase getTrackerHistoryUseCase, EntryDetailMenu entryDetailMenu)
         {
             ArgumentNullException.ThrowIfNull(getTrackerHistoryUseCase);
+            ArgumentNullException.ThrowIfNull(entryDetailMenu);
 
             _getTrackerHistoryUseCase = getTrackerHistoryUseCase;
+            _entryDetailMenu = entryDetailMenu;
         }
 
         public void ShowHistory(Tracker tracker)
         {
             ArgumentNullException.ThrowIfNull(tracker);
 
-            Console.Clear();
+            bool isRunning = true;
 
-            Console.WriteLine("================================");
-            Console.WriteLine("          ENTRY HISTORY");
-            Console.WriteLine("================================");
-            Console.WriteLine();
-            Console.WriteLine($"Tracker: {tracker.Name}");
-            Console.WriteLine();
-
-            IReadOnlyList<Entry> history =
-                _getTrackerHistoryUseCase.Execute(tracker.Id);
-
-            if (history.Count == 0)
+            while (isRunning)
             {
-                Console.WriteLine("No entries recorded yet.");
-            }
-            else
-            {
-                foreach (Entry entry in history)
+                Console.Clear();
+
+                Console.WriteLine("================================");
+                Console.WriteLine("          ENTRY HISTORY");
+                Console.WriteLine("================================");
+                Console.WriteLine();
+                Console.WriteLine($"Tracker: {tracker.Name}");
+                Console.WriteLine();
+
+                IReadOnlyList<Entry> history = _getTrackerHistoryUseCase.Execute(tracker.Id);
+
+                if (history.Count == 0)
                 {
-                    DisplayEntry(entry, tracker);
+                    Console.WriteLine("No entries recorded yet.");
+                    Pause();
+                    return;
+                }
+
+                for (int i = 0; i < history.Count; i++)
+                {
+                    Entry entry = history[i];
+
+                    int answeredFields = entry.Responses.Count(response => response.HasValue);
+
+                    Console.WriteLine($"{i + 1}. {entry.Date.ToLocalTime():g} | " + $"{answeredFields}/{tracker.Fields.Count} answered");
+                }
+
+                Console.WriteLine();
+                Console.WriteLine("0. Back");
+                Console.WriteLine();
+                Console.Write("Select an entry: ");
+
+                string? choice = Console.ReadLine();
+
+                if (choice is null || choice == "0")
+                {
+                    isRunning = false;
+                }
+                else if (int.TryParse(choice, out int selectedNumber) && selectedNumber >= 1 && selectedNumber <= history.Count)
+                {
+                    Entry selectedEntry = history[selectedNumber - 1];
+
+                    _entryDetailMenu.ShowDetails(selectedEntry, tracker);
+                }
+                else
+                {
+                    Console.WriteLine("Invalid entry selection.");
+                    Pause();
                 }
             }
-
-            Pause();
-        }
-
-        private static void DisplayEntry(Entry entry, Tracker tracker)
-        {
-            Console.WriteLine("--------------------------------");
-            Console.WriteLine($"{entry.Date.ToLocalTime():D}");
-            Console.WriteLine("--------------------------------");
-
-            foreach (FieldDefinition field in tracker.Fields.OrderBy(field => field.DisplayOrder))
-            {
-                string value = GetResponseValue(entry, field);
-
-                Console.WriteLine($"{field.Name}: {value}");
-            }
-
-            int answeredFields = entry.Responses.Count(response => response.HasValue);
-
-            Console.WriteLine();
-            Console.WriteLine($"Answered fields: {answeredFields}/{tracker.Fields.Count}");
-            Console.WriteLine();
-        }
-
-        private static string GetResponseValue(Entry entry, FieldDefinition field)
-        {
-            Response? response = entry.Responses.FirstOrDefault(
-                response => response.FieldDefinitionId == field.Id);
-
-            if (response is null || !response.TryGetValue(out object? value))
-            {
-                return "Not answered";
-            }
-
-            return value switch
-            {
-                bool checkbox => checkbox ? "Yes" : "No",
-                int duration => $"{duration} minutes",
-                string text => text,
-                _ => value?.ToString() ?? "Unknown"
-            };
         }
 
         private static void Pause()

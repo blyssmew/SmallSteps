@@ -31,7 +31,9 @@ namespace SmallSteps.Console
 
             // Console UI
             EntryMenu entryMenu = new(addEntryUseCase);
-            HistoryMenu historyMenu = new(getTrackerHistoryUseCase);
+            EntryDetailMenu entryDetailMenu = new();
+
+            HistoryMenu historyMenu = new(getTrackerHistoryUseCase, entryDetailMenu);
 
             TrackerMenu trackerMenu = new(createTrackerUseCase, getAllTrackersUseCase, entryMenu, historyMenu);
 
