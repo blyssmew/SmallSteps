@@ -10,9 +10,9 @@ namespace SmallSteps.Application.Abstractions
     public interface IEntryRepository
     {
         void Add(Entry entry);
+        bool Remove(Guid entryId);
+        void Update(Entry entry);
 
         IReadOnlyList<Entry> GetByTrackerId(Guid trackerId);
-
-        bool Remove(Guid entryId);
     }
 }

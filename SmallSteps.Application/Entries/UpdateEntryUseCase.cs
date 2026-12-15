@@ -86,6 +86,8 @@ namespace SmallSteps.Application.Entries
                 }
             }
 
+            _entryRepository.Update(entry);
+
             return entry;
         }
     }

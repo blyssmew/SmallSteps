@@ -12,6 +12,7 @@ namespace SmallSteps.Tests.ApplicationTest.TestDoubles
     internal sealed class InMemoryEntryRepository : IEntryRepository
     {
         private readonly List<Entry> _entries = new();
+        public int UpdateCount { get; private set; }
 
         public int Count
         {
@@ -30,6 +31,23 @@ namespace SmallSteps.Tests.ApplicationTest.TestDoubles
             int removedCount = _entries.RemoveAll(entry => entry.Id == entryId);
 
             return removedCount > 0;
+        }
+
+        public void Update(Entry entry)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+
+            int index = _entries.FindIndex(
+                existing => existing.Id == entry.Id);
+
+            if (index == -1)
+            {
+                throw new KeyNotFoundException("The entry was not found.");
+            }
+
+            _entries[index] = entry;
+
+            UpdateCount++;
         }
 
         public IReadOnlyList<Entry> GetByTrackerId(Guid trackerId)

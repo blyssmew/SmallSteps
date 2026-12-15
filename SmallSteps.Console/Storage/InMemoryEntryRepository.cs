@@ -27,6 +27,21 @@ namespace SmallSteps.Console.Storage
             return removedCount > 0;
         }
 
+        public void Update(Entry entry)
+        {
+            ArgumentNullException.ThrowIfNull(entry);
+
+            int index = _entries.FindIndex(
+                existing => existing.Id == entry.Id);
+
+            if (index == -1)
+            {
+                throw new KeyNotFoundException("The entry was not found.");
+            }
+
+            _entries[index] = entry;
+        }
+
         public IReadOnlyList<Entry> GetByTrackerId(Guid trackerId)
         {
             return _entries.Where(entry => entry.TrackerId == trackerId).ToList();

@@ -76,6 +76,8 @@ namespace SmallSteps.Tests.ApplicationTest.Entries
 
             Assert.True(GetResponse(_textField.Id).TryGetValue(out object? notes));
             Assert.Equal("Updated notes.", notes);
+
+            Assert.Equal(1, _entryRepository.UpdateCount);
         }
 
         [Fact]
@@ -108,6 +110,8 @@ namespace SmallSteps.Tests.ApplicationTest.Entries
 
             Assert.True(GetResponse(_checkboxField.Id).TryGetValue(out object? value));
             Assert.Equal(true, value);
+
+            Assert.Equal(0, _entryRepository.UpdateCount);
         }
 
         [Fact]
