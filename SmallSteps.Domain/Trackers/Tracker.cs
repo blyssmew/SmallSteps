@@ -24,8 +24,17 @@ namespace SmallSteps.Domain.Trackers
         /// Initializes a new tracker.
         /// </summary>
         /// <param name="name">The tracker's display name.</param>
-        public Tracker(string name)
+        public Tracker(string name) : this(Guid.NewGuid(), name, false)
         {
+        }
+
+        private Tracker(Guid id, string name, bool isArchived)
+        {
+            if (id == Guid.Empty)
+            {
+                throw new ArgumentException("A tracker must have a valid identifier.", nameof(id));
+            }
+
             ArgumentNullException.ThrowIfNull(name);
 
             if (string.IsNullOrWhiteSpace(name))
@@ -33,12 +42,29 @@ namespace SmallSteps.Domain.Trackers
                 throw new ArgumentException("Tracker name cannot be empty.", nameof(name));
             }
 
-            _id = Guid.NewGuid();
+            _id = id;
             _name = name.Trim();
-            _isArchived = false;
+            _isArchived = isArchived;
 
             _fields = [];
             _readOnlyFields = _fields.AsReadOnly();
+        }
+
+        /// <summary>
+        /// Restores an existing tracker with its original identifier and fields.
+        /// </summary>
+        public static Tracker Rehydrate(Guid id, string name, bool isArchived, IEnumerable<FieldDefinition> fields)
+        {
+            ArgumentNullException.ThrowIfNull(fields);
+
+            Tracker tracker = new(id, name, isArchived);
+
+            foreach (FieldDefinition field in fields)
+            {
+                tracker.AddField(field);
+            }
+
+            return tracker;
         }
 
         /// <summary>

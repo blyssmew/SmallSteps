@@ -323,5 +323,34 @@ namespace SmallSteps.Tests.DomainTest.EntriesTest
             Assert.Single(setup.Entry.Responses);
             Assert.Same(response, setup.Entry.Responses[0]);
         }
+
+        [Fact]
+        public void Rehydrate_ShouldPreserveIdsAndNormalizeDate()
+        {
+            Guid entryId = Guid.NewGuid();
+            Guid trackerId = Guid.NewGuid();
+
+            DateTimeOffset originalDate = new(2026, 11, 6, 13, 30, 0, TimeSpan.FromHours(-5));
+
+            Entry entry = Entry.Rehydrate(entryId, trackerId, originalDate);
+
+            Assert.Equal(entryId, entry.Id);
+            Assert.Equal(trackerId, entry.TrackerId);
+            Assert.Equal(originalDate.ToUniversalTime(), entry.Date);
+            Assert.Empty(entry.Responses);
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldRejectEmptyEntryId()
+        {
+            Assert.Throws<ArgumentException>(() => Entry.Rehydrate(Guid.Empty, Guid.NewGuid(), DateTimeOffset.UtcNow));
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldRejectEmptyTrackerId()
+        {
+            Assert.Throws<ArgumentException>(() => Entry.Rehydrate(Guid.NewGuid(), Guid.Empty, DateTimeOffset.UtcNow));
+        }
+
     }
 }

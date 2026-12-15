@@ -27,8 +27,17 @@ namespace SmallSteps.Domain.Responses
         /// <param name="entry">The entry containing the response.</param>
         /// <param name="tracker">The tracker associated with the entry.</param>
         /// <param name="fieldDefinition">The field being answered.</param>
-        public Response(Entry entry, Tracker tracker, FieldDefinition fieldDefinition)
+        public Response(Entry entry, Tracker tracker, FieldDefinition fieldDefinition) : this(Guid.NewGuid(), entry, tracker, fieldDefinition)
         {
+        }
+
+        private Response(Guid id, Entry entry, Tracker tracker, FieldDefinition fieldDefinition)
+        {
+            if (id == Guid.Empty)
+            {
+                throw new ArgumentException("A response must have a valid identifier.", nameof(id));
+            }
+
             ArgumentNullException.ThrowIfNull(entry);
             ArgumentNullException.ThrowIfNull(tracker);
             ArgumentNullException.ThrowIfNull(fieldDefinition);
@@ -54,7 +63,7 @@ namespace SmallSteps.Domain.Responses
                 throw new ArgumentException("The field does not belong to the specified tracker.", nameof(fieldDefinition));
             }
 
-            _id = Guid.NewGuid();
+            _id = id;
             _entryId = entry.Id;
             _fieldDefinitionId = fieldDefinition.Id;
             _type = fieldDefinition.Type;
@@ -67,6 +76,22 @@ namespace SmallSteps.Domain.Responses
 
                 _ => throw new ArgumentOutOfRangeException(nameof(fieldDefinition), "The field type is not supported.")
             };
+        }
+
+        /// <summary>
+        /// Restores an existing response with its original identifier and value.
+        /// A null value represents an unanswered response.
+        /// </summary>
+        public static Response Rehydrate(Guid id, Entry entry, Tracker tracker, FieldDefinition fieldDefinition, object? value)
+        {
+            Response response = new(id, entry, tracker, fieldDefinition);
+
+            if (value is not null)
+            {
+                response.SetValue(value);
+            }
+
+            return response;
         }
 
         /// <summary>

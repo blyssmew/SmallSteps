@@ -25,21 +25,37 @@ namespace SmallSteps.Domain.Entries
         /// </summary>
         /// <param name="trackerId">The identifier of the owning tracker.</param>
         /// <param name="date">The date of the entry.</param>
-        public Entry(Guid trackerId, DateTimeOffset date)
+        public Entry(Guid trackerId, DateTimeOffset date) : this(Guid.NewGuid(), trackerId, date)
         {
-            if (trackerId == Guid.Empty)
+        }
+
+        private Entry(Guid id, Guid trackerId, DateTimeOffset date)
+        {
+            if (id == Guid.Empty)
             {
-                throw new ArgumentException(
-                    "An entry must belong to a tracker.",
-                    nameof(trackerId));
+                throw new ArgumentException("An entry must have a valid identifier.", nameof(id));
             }
 
-            _id = Guid.NewGuid();
+            if (trackerId == Guid.Empty)
+            {
+                throw new ArgumentException("An entry must belong to a tracker.", nameof(trackerId));
+            }
+
+            _id = id;
             _trackerId = trackerId;
             _date = date.ToUniversalTime();
 
             _responses = [];
             _readOnlyResponses = _responses.AsReadOnly();
+        }
+
+        /// <summary>
+        /// Restores an existing entry with its original identifiers.
+        /// Responses are restored separately and attached using AddResponse.
+        /// </summary>
+        public static Entry Rehydrate(Guid id, Guid trackerId, DateTimeOffset date)
+        {
+            return new Entry(id, trackerId, date);
         }
 
         /// <summary>

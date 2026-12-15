@@ -250,5 +250,24 @@ namespace SmallSteps.Tests.DomainTest.FieldsTest
 
             Assert.Equal(FieldType.Checkbox, field.Type);
         }
+
+        [Fact]
+        public void Rehydrate_ShouldPreserveIdAndProperties()
+        {
+            Guid id = Guid.NewGuid();
+
+            FieldDefinition field = FieldDefinition.Rehydrate(id, "  Exercise  ", FieldType.Duration, 3);
+
+            Assert.Equal(id, field.Id);
+            Assert.Equal("Exercise", field.Name);
+            Assert.Equal(FieldType.Duration, field.Type);
+            Assert.Equal(3, field.DisplayOrder);
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldRejectEmptyId()
+        {
+            Assert.Throws<ArgumentException>(() => FieldDefinition.Rehydrate(Guid.Empty, "Exercise", FieldType.Checkbox, 0));
+        }
     }
 }

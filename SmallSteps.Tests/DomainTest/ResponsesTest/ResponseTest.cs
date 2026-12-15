@@ -455,5 +455,55 @@ namespace SmallSteps.Tests.DomainTest.ResponsesTest
 
             Assert.NotEqual(first.Id, second.Id);
         }
+
+        [Theory]
+        [InlineData(FieldType.Checkbox, false)]
+        [InlineData(FieldType.Duration, 0)]
+        [InlineData(FieldType.Text, "")]
+        public void Rehydrate_ShouldPreserveIdentityAndTypedValue(FieldType type, object expectedValue)
+        {
+            var setup = CreateSetup(type);
+            Guid responseId = Guid.NewGuid();
+
+            Response response = Response.Rehydrate(responseId, setup.Entry, setup.Tracker, setup.Field, expectedValue);
+
+            Assert.Equal(responseId, response.Id);
+            Assert.Equal(setup.Entry.Id, response.EntryId);
+            Assert.Equal(setup.Field.Id, response.FieldDefinitionId);
+            Assert.Equal(type, response.Type);
+
+            Assert.True(response.HasValue);
+            Assert.True(response.TryGetValue(out object? actualValue));
+            Assert.Equal(expectedValue, actualValue);
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldPreserveUnansweredResponse()
+        {
+            var setup = CreateSetup(FieldType.Text);
+
+            Response response = Response.Rehydrate(Guid.NewGuid(), setup.Entry, setup.Tracker, setup.Field, null);
+
+            Assert.False(response.HasValue);
+            Assert.False(response.TryGetValue(out object? value));
+            Assert.Null(value);
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldRejectEmptyId()
+        {
+            var setup = CreateSetup(FieldType.Checkbox);
+
+            Assert.Throws<ArgumentException>(() => Response.Rehydrate(Guid.Empty, setup.Entry, setup.Tracker, setup.Field, true));
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldRejectValueThatDoesNotMatchFieldType()
+        {
+            var setup = CreateSetup(FieldType.Checkbox);
+
+            Assert.Throws<ArgumentException>(() => Response.Rehydrate(Guid.NewGuid(), setup.Entry, setup.Tracker, setup.Field, "not a checkbox value"));
+        }
+
     }
 }

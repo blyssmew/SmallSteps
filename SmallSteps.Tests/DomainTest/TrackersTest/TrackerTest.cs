@@ -748,10 +748,7 @@ namespace SmallSteps.Tests.DomainTest.TrackersTest
         {
             Tracker tracker = new("Physical Activity");
 
-            FieldDefinition field = CreateField(
-                "Exercise",
-                FieldType.Checkbox,
-                2);
+            FieldDefinition field = CreateField("Exercise", FieldType.Checkbox, 2);
 
             Guid originalId = field.Id;
 
@@ -766,5 +763,40 @@ namespace SmallSteps.Tests.DomainTest.TrackersTest
             Assert.Equal(FieldType.Checkbox, field.Type);
             Assert.Equal(2, field.DisplayOrder);
         }
+
+        [Fact]
+        public void Rehydrate_ShouldRestoreIdentityStateAndFields()
+        {
+            Guid trackerId = Guid.NewGuid();
+
+            FieldDefinition firstField = new("Exercise", FieldType.Checkbox, 0);
+
+            FieldDefinition secondField = new("Duration", FieldType.Duration, 1);
+
+            Tracker tracker = Tracker.Rehydrate(trackerId, "  Daily habits  ", true, [firstField, secondField]);
+
+            Assert.Equal(trackerId, tracker.Id);
+            Assert.Equal("Daily habits", tracker.Name);
+            Assert.True(tracker.IsArchived);
+
+            Assert.Equal(2, tracker.Fields.Count);
+            Assert.Same(firstField, tracker.Fields[0]);
+            Assert.Same(secondField, tracker.Fields[1]);
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldRejectEmptyId()
+        {
+            Assert.Throws<ArgumentException>(() => Tracker.Rehydrate(Guid.Empty, "Daily habits", false, []));
+        }
+
+        [Fact]
+        public void Rehydrate_ShouldRejectDuplicateFieldIds()
+        {
+            FieldDefinition field = new("Exercise", FieldType.Checkbox, 0);
+
+            Assert.Throws<InvalidOperationException>(() => Tracker.Rehydrate(Guid.NewGuid(), "Daily habits", false, [field, field]));
+        }
+
     }
 }

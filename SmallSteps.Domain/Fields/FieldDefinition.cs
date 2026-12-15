@@ -22,8 +22,17 @@ namespace SmallSteps.Domain.Fields
         /// <param name="name">The field's display name.</param>
         /// <param name="type">The field's expected value type.</param>
         /// <param name="displayOrder">The field's display position.</param>
-        public FieldDefinition(string name, FieldType type, int displayOrder)
+        public FieldDefinition(string name, FieldType type, int displayOrder) : this(Guid.NewGuid(), name, type, displayOrder)
         {
+        }
+
+        private FieldDefinition(Guid id, string name, FieldType type, int displayOrder)
+        {
+            if (id == Guid.Empty)
+            {
+                throw new ArgumentException("A field definition must have a valid identifier.", nameof(id));
+            }
+
             ArgumentNullException.ThrowIfNull(name);
 
             if (string.IsNullOrWhiteSpace(name))
@@ -38,10 +47,18 @@ namespace SmallSteps.Domain.Fields
 
             ArgumentOutOfRangeException.ThrowIfNegative(displayOrder);
 
-            _id = Guid.NewGuid();
+            _id = id;
             _name = name.Trim();
             _type = type;
             _displayOrder = displayOrder;
+        }
+
+        /// <summary>
+        /// Restores an existing field definition with its original identifier.
+        /// </summary>
+        public static FieldDefinition Rehydrate(Guid id, string name, FieldType type, int displayOrder)
+        {
+            return new FieldDefinition(id, name, type, displayOrder);
         }
 
         /// <summary>
