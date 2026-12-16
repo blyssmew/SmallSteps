@@ -1,3 +1,4 @@
+
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the COPYING file in the project root for full license details.
 
@@ -42,7 +43,7 @@ namespace SmallSteps.Tests.InfrastructureTest
         public void Add_ShouldPersistTrackerAndItsFields()
         {
             // Arrange
-            Tracker tracker = new("Daily habits");
+            Tracker tracker = new("Daily habits", "🗣️", "Practice and reflection.");
 
             FieldDefinition notes = new("Notes", FieldType.Text, 2);
             FieldDefinition checkbox = new("Completed", FieldType.Checkbox, 0);
@@ -64,6 +65,8 @@ namespace SmallSteps.Tests.InfrastructureTest
 
             Assert.Equal(tracker.Id, result.Id);
             Assert.Equal("Daily habits", result.Name);
+            Assert.Equal("🗣️", result.Icon);
+            Assert.Equal("Practice and reflection.", result.Description);
             Assert.True(result.IsArchived);
 
             Assert.Equal(3, result.Fields.Count);
@@ -209,7 +212,7 @@ namespace SmallSteps.Tests.InfrastructureTest
             _repository.Add(tracker);
 
             // Modify the existing aggregate.
-            tracker.Rename("Updated habits");
+            tracker.UpdateDetails("Updated habits", "🚶", "A new description.");
             tracker.Archive();
 
             checkbox.Rename("Practice completed");
@@ -233,6 +236,8 @@ namespace SmallSteps.Tests.InfrastructureTest
             Assert.NotNull(result);
 
             Assert.Equal("Updated habits", result.Name);
+            Assert.Equal("🚶", result.Icon);
+            Assert.Equal("A new description.", result.Description);
             Assert.True(result.IsArchived);
 
             Assert.Equal(2, result.Fields.Count);

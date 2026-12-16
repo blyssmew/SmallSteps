@@ -1,63 +1,63 @@
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the LICENSE file in the project root for full license details.
 
+namespace SmallSteps.Desktop.ViewModels;
+
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Globalization;
-using System.Linq;
 using SmallSteps.Domain.Fields;
-
-namespace SmallSteps.Desktop.ViewModels;
 
 public sealed class TrackerDetailViewModel : ViewModelBase
 {
+    private readonly TrackerStore _store;
     private readonly Action _backAction;
     private bool _isTrackerSettingsVisible;
     private string _trackerNameDraft = string.Empty;
     private string _trackerIconDraft = string.Empty;
     private string _trackerDescriptionDraft = string.Empty;
     private bool _isEditingEntry;
-    private EntryPreviewViewModel? _editingEntry;
-    private EntryPreviewViewModel? _pendingDeleteEntry;
+    private EntryItemViewModel? _editingEntry;
+    private EntryItemViewModel? _pendingDeleteEntry;
     private string _entryErrorMessage = string.Empty;
     private string _settingsErrorMessage = string.Empty;
 
-    public TrackerDetailViewModel(TrackerPreviewViewModel tracker, Action backAction)
+    public TrackerDetailViewModel(
+        TrackerItemViewModel tracker,
+        TrackerStore store,
+        Action backAction)
     {
         Tracker = tracker ?? throw new ArgumentNullException(nameof(tracker));
+        _store = store ?? throw new ArgumentNullException(nameof(store));
         _backAction = backAction ?? throw new ArgumentNullException(nameof(backAction));
 
         EntryFields = new ObservableCollection<EntryFieldInputViewModel>();
+
         SaveEntryCommand = new RelayCommand(SaveEntry, () => CanEditEntries);
         CancelEntryCommand = new RelayCommand(CancelEntry);
         OpenTrackerSettingsCommand = new RelayCommand(OpenTrackerSettings);
         SaveTrackerSettingsCommand = new RelayCommand(SaveTrackerSettings);
         CancelTrackerSettingsCommand = new RelayCommand(() => IsTrackerSettingsVisible = false);
-        ArchiveTrackerCommand = new RelayCommand(() => Tracker.IsArchived = true);
-        RestoreTrackerCommand = new RelayCommand(() => Tracker.IsArchived = false);
+        ArchiveTrackerCommand = new RelayCommand(
+            () => _store.ArchiveTracker(Tracker),
+            () => !Tracker.IsArchived);
+        RestoreTrackerCommand = new RelayCommand(
+            () => _store.RestoreTracker(Tracker),
+            () => Tracker.IsArchived);
         BackCommand = new RelayCommand(_backAction);
         ConfirmDeleteCommand = new RelayCommand(ConfirmDelete);
         CancelDeleteCommand = new RelayCommand(() => PendingDeleteEntry = null);
 
-        Tracker.Entries.CollectionChanged += (_, _) => AttachEntryActions();
-        Tracker.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(TrackerPreviewViewModel.IsArchived))
-            {
-                OnPropertyChanged(nameof(CanEditEntries));
-                OnPropertyChanged(nameof(IsArchived));
-                OnPropertyChanged(nameof(IsArchiveNoticeVisible));
-                OnPropertyChanged(nameof(IsActiveNoticeVisible));
-                SaveEntryCommand.NotifyCanExecuteChanged();
-                AttachEntryActions();
-            }
-        };
+        Tracker.PropertyChanged += OnTrackerPropertyChanged;
+        Tracker.Entries.CollectionChanged += OnEntriesChanged;
+
         AttachEntryActions();
         BuildEntryFields();
     }
 
-    public TrackerPreviewViewModel Tracker { get; }
+    public TrackerItemViewModel Tracker { get; }
     public ObservableCollection<EntryFieldInputViewModel> EntryFields { get; }
 
     public RelayCommand SaveEntryCommand { get; }
@@ -78,6 +78,7 @@ public sealed class TrackerDetailViewModel : ViewModelBase
     public bool IsActiveNoticeVisible => !Tracker.IsArchived;
     public string EntryFormTitle => _isEditingEntry ? "Edit Entry" : "Add New Entry";
     public string SaveEntryLabel => _isEditingEntry ? "Save Changes" : "Add Entry";
+
     public string EntryErrorMessage
     {
         get => _entryErrorMessage;
@@ -89,6 +90,7 @@ public sealed class TrackerDetailViewModel : ViewModelBase
             }
         }
     }
+
     public bool HasEntryError => !string.IsNullOrWhiteSpace(EntryErrorMessage);
 
     public bool IsTrackerSettingsVisible
@@ -132,9 +134,10 @@ public sealed class TrackerDetailViewModel : ViewModelBase
             }
         }
     }
+
     public bool HasSettingsError => !string.IsNullOrWhiteSpace(SettingsErrorMessage);
 
-    public EntryPreviewViewModel? PendingDeleteEntry
+    public EntryItemViewModel? PendingDeleteEntry
     {
         get => _pendingDeleteEntry;
         private set
@@ -148,9 +151,10 @@ public sealed class TrackerDetailViewModel : ViewModelBase
     }
 
     public bool IsDeleteConfirmationVisible => PendingDeleteEntry is not null;
+
     public string DeleteConfirmationText => PendingDeleteEntry is null
         ? string.Empty
-        : $"Delete the entry from {PendingDeleteEntry.Date.ToLocalTime():MMMM d, yyyy}? This cannot be undone in this preview.";
+        : $"Delete the entry from {PendingDeleteEntry.Date.ToLocalTime():MMMM d, yyyy}? This action cannot be undone.";
 
     public void BeginNewEntry()
     {
@@ -163,9 +167,7 @@ public sealed class TrackerDetailViewModel : ViewModelBase
         _editingEntry = null;
         EntryErrorMessage = string.Empty;
         BuildEntryFields();
-        OnPropertyChanged(nameof(EntryFormTitle));
-        OnPropertyChanged(nameof(SaveEntryLabel));
-        OnPropertyChanged(nameof(IsEditingEntry));
+        NotifyEntryFormChanged();
     }
 
     private void SaveEntry()
@@ -175,62 +177,84 @@ public sealed class TrackerDetailViewModel : ViewModelBase
             return;
         }
 
-        if (!TryBuildAnswers(out Dictionary<Guid, object> answers))
+        if (!TryBuildAnswers(out Dictionary<Guid, object?> answers))
         {
             return;
         }
 
-        if (_editingEntry is null)
+        try
         {
-            Tracker.AddEntry(DateTimeOffset.Now, answers);
-        }
-        else
-        {
-            _editingEntry.Update(_editingEntry.Date, answers);
-        }
+            if (_editingEntry is null)
+            {
+                Dictionary<Guid, object> providedAnswers = [];
 
-        _editingEntry = null;
-        _isEditingEntry = false;
-        EntryErrorMessage = string.Empty;
-        BuildEntryFields();
-        OnPropertyChanged(nameof(EntryFormTitle));
-        OnPropertyChanged(nameof(SaveEntryLabel));
-        OnPropertyChanged(nameof(IsEditingEntry));
+                foreach (KeyValuePair<Guid, object?> answer in answers)
+                {
+                    if (answer.Value is not null)
+                    {
+                        providedAnswers.Add(answer.Key, answer.Value);
+                    }
+                }
+
+                _store.AddEntry(Tracker, DateTimeOffset.Now, providedAnswers);
+            }
+            else
+            {
+                _store.UpdateEntry(Tracker, _editingEntry, _editingEntry.Date, answers);
+            }
+
+            _editingEntry = null;
+            _isEditingEntry = false;
+            EntryErrorMessage = string.Empty;
+            BuildEntryFields();
+            NotifyEntryFormChanged();
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException
+                or InvalidOperationException
+                or KeyNotFoundException)
+        {
+            EntryErrorMessage = exception.Message;
+        }
     }
 
-    private bool TryBuildAnswers(out Dictionary<Guid, object> answers)
+    private bool TryBuildAnswers(out Dictionary<Guid, object?> answers)
     {
-        answers = new Dictionary<Guid, object>();
+        answers = [];
 
-        foreach (EntryFieldInputViewModel field in EntryFields)
+        foreach (EntryFieldInputViewModel input in EntryFields)
         {
-            switch (field.Type)
+            switch (input.Type)
             {
                 case FieldType.Checkbox:
-                    answers[field.FieldId] = field.BooleanValue;
+                    answers[input.FieldId] = input.BooleanValue;
                     break;
 
                 case FieldType.Duration:
-                    if (string.IsNullOrWhiteSpace(field.TextValue))
+                    if (string.IsNullOrWhiteSpace(input.TextValue))
                     {
+                        answers[input.FieldId] = null;
                         break;
                     }
 
-                    if (!int.TryParse(field.TextValue, NumberStyles.None, CultureInfo.InvariantCulture, out int duration)
+                    if (!int.TryParse(
+                            input.TextValue,
+                            NumberStyles.None,
+                            CultureInfo.InvariantCulture,
+                            out int duration)
                         || duration < 0)
                     {
-                        EntryErrorMessage = $"'{field.Name}' must be a whole number of minutes (zero or greater).";
+                        EntryErrorMessage = $"'{input.Name}' must be a whole number of minutes (zero or greater).";
                         return false;
                     }
 
-                    answers[field.FieldId] = duration;
+                    answers[input.FieldId] = duration;
                     break;
 
                 case FieldType.Text:
-                    if (!string.IsNullOrWhiteSpace(field.TextValue))
-                    {
-                        answers[field.FieldId] = field.TextValue;
-                    }
+                    answers[input.FieldId] = string.IsNullOrWhiteSpace(input.TextValue)
+                        ? null
+                        : input.TextValue;
                     break;
             }
         }
@@ -245,12 +269,10 @@ public sealed class TrackerDetailViewModel : ViewModelBase
         _isEditingEntry = false;
         EntryErrorMessage = string.Empty;
         BuildEntryFields();
-        OnPropertyChanged(nameof(EntryFormTitle));
-        OnPropertyChanged(nameof(SaveEntryLabel));
-        OnPropertyChanged(nameof(IsEditingEntry));
+        NotifyEntryFormChanged();
     }
 
-    private void BeginEditEntry(EntryPreviewViewModel entry)
+    private void BeginEditEntry(EntryItemViewModel entry)
     {
         if (!CanEditEntries)
         {
@@ -261,12 +283,10 @@ public sealed class TrackerDetailViewModel : ViewModelBase
         _isEditingEntry = true;
         EntryErrorMessage = string.Empty;
         BuildEntryFields(entry.Values);
-        OnPropertyChanged(nameof(EntryFormTitle));
-        OnPropertyChanged(nameof(SaveEntryLabel));
-        OnPropertyChanged(nameof(IsEditingEntry));
+        NotifyEntryFormChanged();
     }
 
-    private void RequestDeleteEntry(EntryPreviewViewModel entry)
+    private void RequestDeleteEntry(EntryItemViewModel entry)
     {
         if (CanEditEntries)
         {
@@ -276,14 +296,29 @@ public sealed class TrackerDetailViewModel : ViewModelBase
 
     private void ConfirmDelete()
     {
-        if (PendingDeleteEntry is not null)
+        if (PendingDeleteEntry is null || !CanEditEntries)
         {
-            Tracker.RemoveEntry(PendingDeleteEntry);
-            if (ReferenceEquals(_editingEntry, PendingDeleteEntry))
+            return;
+        }
+
+        try
+        {
+            EntryItemViewModel deletingEntry = PendingDeleteEntry;
+            _store.DeleteEntry(Tracker, deletingEntry);
+
+            if (_editingEntry?.Id == deletingEntry.Id)
             {
                 CancelEntry();
             }
+
             PendingDeleteEntry = null;
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException
+                or InvalidOperationException
+                or KeyNotFoundException)
+        {
+            EntryErrorMessage = exception.Message;
         }
     }
 
@@ -298,27 +333,35 @@ public sealed class TrackerDetailViewModel : ViewModelBase
 
     private void SaveTrackerSettings()
     {
-        if (string.IsNullOrWhiteSpace(TrackerNameDraft))
+        try
         {
-            SettingsErrorMessage = "A tracker name is required.";
-            return;
-        }
+            _store.UpdateTrackerDetails(
+                Tracker,
+                TrackerNameDraft,
+                TrackerIconDraft,
+                TrackerDescriptionDraft);
 
-        Tracker.Name = TrackerNameDraft.Trim();
-        Tracker.Icon = string.IsNullOrWhiteSpace(TrackerIconDraft) ? "✨" : TrackerIconDraft.Trim();
-        Tracker.Description = TrackerDescriptionDraft.Trim();
-        SettingsErrorMessage = string.Empty;
-        IsTrackerSettingsVisible = false;
+            SettingsErrorMessage = string.Empty;
+            IsTrackerSettingsVisible = false;
+        }
+        catch (Exception exception) when (
+            exception is ArgumentException
+                or InvalidOperationException
+                or KeyNotFoundException)
+        {
+            SettingsErrorMessage = exception.Message;
+        }
     }
 
     private void BuildEntryFields(IReadOnlyDictionary<Guid, object>? values = null)
     {
         EntryFields.Clear();
 
-        foreach (PreviewFieldDefinition field in Tracker.Fields)
+        foreach (FieldDefinition definition in Tracker.Fields)
         {
-            EntryFieldInputViewModel input = new(field);
-            if (values is not null && values.TryGetValue(field.Id, out object? value))
+            EntryFieldInputViewModel input = new(definition);
+
+            if (values is not null && values.TryGetValue(definition.Id, out object? value))
             {
                 input.SetValue(value);
             }
@@ -329,9 +372,48 @@ public sealed class TrackerDetailViewModel : ViewModelBase
 
     private void AttachEntryActions()
     {
-        foreach (EntryPreviewViewModel entry in Tracker.Entries)
+        foreach (EntryItemViewModel entry in Tracker.Entries)
         {
             entry.SetActions(BeginEditEntry, RequestDeleteEntry, () => CanEditEntries);
         }
+    }
+
+    private void OnEntriesChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        AttachEntryActions();
+    }
+
+    private void OnTrackerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TrackerItemViewModel.IsArchived))
+        {
+            OnPropertyChanged(nameof(CanEditEntries));
+            OnPropertyChanged(nameof(IsArchived));
+            OnPropertyChanged(nameof(IsArchiveNoticeVisible));
+            OnPropertyChanged(nameof(IsActiveNoticeVisible));
+
+            SaveEntryCommand.NotifyCanExecuteChanged();
+            ArchiveTrackerCommand.NotifyCanExecuteChanged();
+            RestoreTrackerCommand.NotifyCanExecuteChanged();
+            AttachEntryActions();
+        }
+
+        if (e.PropertyName == nameof(TrackerItemViewModel.Fields))
+        {
+            BuildEntryFields();
+        }
+    }
+
+    public void Dispose()
+    {
+        Tracker.PropertyChanged -= OnTrackerPropertyChanged;
+        Tracker.Entries.CollectionChanged -= OnEntriesChanged;
+    }
+
+    private void NotifyEntryFormChanged()
+    {
+        OnPropertyChanged(nameof(EntryFormTitle));
+        OnPropertyChanged(nameof(SaveEntryLabel));
+        OnPropertyChanged(nameof(IsEditingEntry));
     }
 }

@@ -1,3 +1,4 @@
+
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the COPYING file in the project root for full license details.
 
@@ -11,7 +12,7 @@ namespace SmallSteps.Infrastructure.Persistence
     /// </summary>
     public sealed class SmallStepsDatabase
     {
-        private const int CurrentSchemaVersion = 1;
+        private const int CurrentSchemaVersion = 2;
 
         private readonly SqliteConnectionFactory _connectionFactory;
 
@@ -43,7 +44,11 @@ namespace SmallSteps.Infrastructure.Persistence
             if (schemaVersion == 0)
             {
                 CreateSchema(connection, transaction);
-
+                SetSchemaVersion(connection, transaction);
+            }
+            else if (schemaVersion == 1)
+            {
+                MigrateVersionOneToTwo(connection, transaction);
                 SetSchemaVersion(connection, transaction);
             }
             else if (schemaVersion != CurrentSchemaVersion)
@@ -74,6 +79,23 @@ namespace SmallSteps.Infrastructure.Persistence
             command.ExecuteNonQuery();
         }
 
+
+        private static void MigrateVersionOneToTwo(
+            SqliteConnection connection,
+            SqliteTransaction transaction)
+        {
+            using SqliteCommand command = connection.CreateCommand();
+
+            command.Transaction = transaction;
+            command.CommandText =
+                "ALTER TABLE Trackers ADD COLUMN Icon TEXT NOT NULL DEFAULT '✨';";
+            command.ExecuteNonQuery();
+
+            command.CommandText =
+                "ALTER TABLE Trackers ADD COLUMN Description TEXT NOT NULL DEFAULT '';";
+            command.ExecuteNonQuery();
+        }
+
         private static void CreateSchema(SqliteConnection connection, SqliteTransaction transaction)
         {
             using SqliteCommand command = connection.CreateCommand();
@@ -88,7 +110,9 @@ namespace SmallSteps.Infrastructure.Persistence
                 Name TEXT NOT NULL
                     CHECK (length(trim(Name)) > 0),
                 IsArchived INTEGER NOT NULL
-                    CHECK (IsArchived IN (0, 1))
+                    CHECK (IsArchived IN (0, 1)),
+                Icon TEXT NOT NULL DEFAULT '✨',
+                Description TEXT NOT NULL DEFAULT ''
             ) STRICT;
 
             CREATE TABLE FieldDefinitions

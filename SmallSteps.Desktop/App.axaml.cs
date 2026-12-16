@@ -4,6 +4,7 @@
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using SmallSteps.Desktop.Services;
 using SmallSteps.Desktop.ViewModels;
 using SmallSteps.Desktop.Views;
 
@@ -21,9 +22,10 @@ public partial class App : Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            DesktopServices services = DesktopServices.CreateDefault();
             desktop.MainWindow = new MainWindow
             {
-                DataContext = new MainWindowViewModel()
+                DataContext = new MainWindowViewModel(services)
             };
         }
 

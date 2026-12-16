@@ -1,3 +1,4 @@
+
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the LICENSE file in the project root for full license details.
 
@@ -18,17 +19,27 @@ namespace SmallSteps.Domain.Trackers
         private readonly ReadOnlyCollection<FieldDefinition> _readOnlyFields;
 
         private string _name;
+        private string _icon;
+        private string _description;
         private bool _isArchived;
 
         /// <summary>
         /// Initializes a new tracker.
         /// </summary>
         /// <param name="name">The tracker's display name.</param>
-        public Tracker(string name) : this(Guid.NewGuid(), name, false)
+        public Tracker(string name) : this(Guid.NewGuid(), name, "✨", string.Empty, false)
         {
         }
 
-        private Tracker(Guid id, string name, bool isArchived)
+        /// <summary>
+        /// Initializes a new tracker with its presentation details.
+        /// </summary>
+        public Tracker(string name, string icon, string description)
+            : this(Guid.NewGuid(), name, icon, description, false)
+        {
+        }
+
+        private Tracker(Guid id, string name, string icon, string description, bool isArchived)
         {
             if (id == Guid.Empty)
             {
@@ -42,8 +53,13 @@ namespace SmallSteps.Domain.Trackers
                 throw new ArgumentException("Tracker name cannot be empty.", nameof(name));
             }
 
+            ArgumentNullException.ThrowIfNull(icon);
+            ArgumentNullException.ThrowIfNull(description);
+
             _id = id;
             _name = name.Trim();
+            _icon = string.IsNullOrWhiteSpace(icon) ? "✨" : icon.Trim();
+            _description = description.Trim();
             _isArchived = isArchived;
 
             _fields = [];
@@ -57,7 +73,23 @@ namespace SmallSteps.Domain.Trackers
         {
             ArgumentNullException.ThrowIfNull(fields);
 
-            Tracker tracker = new(id, name, isArchived);
+            return Rehydrate(id, name, "✨", string.Empty, isArchived, fields);
+        }
+
+        /// <summary>
+        /// Restores an existing tracker with its original identifier, presentation details and fields.
+        /// </summary>
+        public static Tracker Rehydrate(
+            Guid id,
+            string name,
+            string icon,
+            string description,
+            bool isArchived,
+            IEnumerable<FieldDefinition> fields)
+        {
+            ArgumentNullException.ThrowIfNull(fields);
+
+            Tracker tracker = new(id, name, icon, description, isArchived);
 
             foreach (FieldDefinition field in fields)
             {
@@ -87,6 +119,22 @@ namespace SmallSteps.Domain.Trackers
             {
                 return _name;
             }
+        }
+
+        /// <summary>
+        /// Gets the tracker's icon or emoji.
+        /// </summary>
+        public string Icon
+        {
+            get { return _icon; }
+        }
+
+        /// <summary>
+        /// Gets the tracker's optional description.
+        /// </summary>
+        public string Description
+        {
+            get { return _description; }
         }
 
         /// <summary>
@@ -125,6 +173,25 @@ namespace SmallSteps.Domain.Trackers
             }
 
             _name = name.Trim();
+        }
+
+        /// <summary>
+        /// Updates the tracker's name, icon and description as one domain operation.
+        /// </summary>
+        public void UpdateDetails(string name, string icon, string description)
+        {
+            ArgumentNullException.ThrowIfNull(name);
+            ArgumentNullException.ThrowIfNull(icon);
+            ArgumentNullException.ThrowIfNull(description);
+
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                throw new ArgumentException("Tracker name cannot be empty.", nameof(name));
+            }
+
+            _name = name.Trim();
+            _icon = string.IsNullOrWhiteSpace(icon) ? "✨" : icon.Trim();
+            _description = description.Trim();
         }
 
         /// <summary>

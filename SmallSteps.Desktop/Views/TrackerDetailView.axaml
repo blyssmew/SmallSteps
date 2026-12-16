@@ -139,7 +139,7 @@ See the LICENSE file in the project root for full license details.
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:EntryPreviewViewModel">
+                            <DataTemplate x:DataType="vm:EntryItemViewModel">
                                 <Border Classes="inset-card">
                                     <Grid Classes="column-gap-12" ColumnDefinitions="Auto,*,Auto,Auto">
                                         <TextBlock Grid.Column="0" Classes="visual-icon tracker-icon status-indicator" Text="●" VerticalAlignment="Center" />

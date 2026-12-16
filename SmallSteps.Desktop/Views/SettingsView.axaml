@@ -62,7 +62,7 @@ See the LICENSE file in the project root for full license details.
                 <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
                     <StackPanel Classes="spacing-16">
                         <TextBlock Classes="section-title" Text="Local Data" />
-                        <TextBlock Classes="subtitle wrapped" Text="The planned SQLite storage folder on this device:" />
+                        <TextBlock Classes="subtitle wrapped" Text="SQLite database folder on this device:" />
                         <TextBox Classes="text-input" Text="{Binding ExpectedDataFolder}" IsReadOnly="True" />
                         <TextBlock Classes="caption wrapped" Text="{Binding StorageStatus}" />
                         <Button Classes="primary smooth align-left" Content="📥  Export Data" IsEnabled="False" ToolTip.Tip="Available after desktop storage is connected." />
@@ -82,7 +82,7 @@ See the LICENSE file in the project root for full license details.
                     </StackPanel>
                     <TextBlock
                         Classes="subtitle wrapped"
-                        Text="SmallSteps is designed to keep personal progress data local to your device. The desktop interface is currently using temporary preview data while its persistence connection is being prepared." />
+                        Text="SmallSteps keeps your personal progress data in a local SQLite database on this device. Export and database-folder relocation will be added in a later update." />
                 </StackPanel>
             </Border>
 

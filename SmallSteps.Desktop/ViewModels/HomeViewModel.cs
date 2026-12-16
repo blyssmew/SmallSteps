@@ -1,39 +1,43 @@
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the LICENSE file in the project root for full license details.
 
+namespace SmallSteps.Desktop.ViewModels;
+
 using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 
-namespace SmallSteps.Desktop.ViewModels;
-
 public sealed class HomeViewModel : ViewModelBase
 {
-    private readonly TrackerPreviewStore _store;
+    private readonly TrackerStore _store;
 
-    public HomeViewModel(TrackerPreviewStore store)
+    public HomeViewModel(TrackerStore store)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
-        Trackers = new ObservableCollection<TrackerPreviewViewModel>();
-        RecentEntries = new ObservableCollection<EntryPreviewViewModel>();
+        Trackers = new ObservableCollection<TrackerItemViewModel>();
+        RecentEntries = new ObservableCollection<EntryItemViewModel>();
         Refresh();
     }
 
-    public ObservableCollection<TrackerPreviewViewModel> Trackers { get; }
-    public ObservableCollection<EntryPreviewViewModel> RecentEntries { get; }
+    public ObservableCollection<TrackerItemViewModel> Trackers { get; }
+    public ObservableCollection<EntryItemViewModel> RecentEntries { get; }
+    public bool HasNoTrackers => Trackers.Count == 0;
+    public bool HasNoRecentEntries => RecentEntries.Count == 0;
     public string CurrentDateLabel => DateTime.Now.ToString("dddd, MMMM d");
-    public string PreviewNotice => "This is temporary preview data. Your saved trackers will appear here after desktop storage is connected.";
+    public string DataNotice => "Your trackers and entries are saved locally on this device.";
 
     public void Refresh()
     {
         Trackers.Clear();
-        foreach (TrackerPreviewViewModel tracker in _store.Trackers.Where(item => !item.IsArchived))
+
+        foreach (TrackerItemViewModel tracker in _store.Trackers.Where(item => !item.IsArchived))
         {
             Trackers.Add(tracker);
         }
 
         RecentEntries.Clear();
-        foreach (EntryPreviewViewModel entry in _store.Trackers
+
+        foreach (EntryItemViewModel entry in _store.Trackers
                      .SelectMany(tracker => tracker.Entries)
                      .OrderByDescending(entry => entry.Date)
                      .Take(8))
@@ -41,6 +45,8 @@ public sealed class HomeViewModel : ViewModelBase
             RecentEntries.Add(entry);
         }
 
+        OnPropertyChanged(nameof(HasNoTrackers));
+        OnPropertyChanged(nameof(HasNoRecentEntries));
         OnPropertyChanged(nameof(CurrentDateLabel));
     }
 }

@@ -1,3 +1,4 @@
+
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the COPYING file in the project root for full license details.
 
@@ -48,19 +49,25 @@ namespace SmallSteps.Infrastructure.Persistence
                     (
                         Id,
                         Name,
-                        IsArchived
+                        IsArchived,
+                        Icon,
+                        Description
                     )
                     VALUES
                     (
                         $id,
                         $name,
-                        $isArchived
+                        $isArchived,
+                        $icon,
+                        $description
                     );
                     """;
 
                 command.Parameters.AddWithValue("$id", tracker.Id.ToString("D"));
                 command.Parameters.AddWithValue("$name", tracker.Name);
                 command.Parameters.AddWithValue("$isArchived", tracker.IsArchived ? 1 : 0);
+                command.Parameters.AddWithValue("$icon", tracker.Icon);
+                command.Parameters.AddWithValue("$description", tracker.Description);
 
                 command.ExecuteNonQuery();
             }
@@ -96,13 +103,17 @@ namespace SmallSteps.Infrastructure.Persistence
                     UPDATE Trackers
                     SET
                         Name = $name,
-                        IsArchived = $isArchived
+                        IsArchived = $isArchived,
+                        Icon = $icon,
+                        Description = $description
                     WHERE Id = $id;
                     """;
 
                 command.Parameters.AddWithValue("$id", tracker.Id.ToString("D"));
                 command.Parameters.AddWithValue("$name", tracker.Name);
                 command.Parameters.AddWithValue("$isArchived", tracker.IsArchived ? 1 : 0);
+                command.Parameters.AddWithValue("$icon", tracker.Icon);
+                command.Parameters.AddWithValue("$description", tracker.Description);
 
                 int affectedRows = command.ExecuteNonQuery();
 
@@ -199,6 +210,8 @@ namespace SmallSteps.Infrastructure.Persistence
             using SqliteTransaction transaction = connection.BeginTransaction();
 
             string name;
+            string icon;
+            string description;
             bool isArchived;
 
             using (SqliteCommand command = connection.CreateCommand())
@@ -209,7 +222,9 @@ namespace SmallSteps.Infrastructure.Persistence
                     """
                     SELECT
                         Name,
-                        IsArchived
+                        IsArchived,
+                        Icon,
+                        Description
                     FROM Trackers
                     WHERE Id = $id;
                     """;
@@ -225,11 +240,13 @@ namespace SmallSteps.Infrastructure.Persistence
 
                 name = reader.GetString(0);
                 isArchived = reader.GetInt64(1) == 1;
+                icon = reader.GetString(2);
+                description = reader.GetString(3);
             }
 
             List<FieldDefinition> fields = LoadFieldDefinitions(connection, transaction, id);
 
-            Tracker result = Tracker.Rehydrate(id, name, isArchived, fields);
+            Tracker result = Tracker.Rehydrate(id, name, icon, description, isArchived, fields);
 
             transaction.Commit();
 
@@ -257,7 +274,7 @@ namespace SmallSteps.Infrastructure.Persistence
 
                 command.CommandText =
                     """
-                    SELECT Id, Name, IsArchived
+                    SELECT Id, Name, IsArchived, Icon, Description
                     FROM Trackers
                     ORDER BY Name COLLATE NOCASE, Id;
                     """;
@@ -268,7 +285,12 @@ namespace SmallSteps.Infrastructure.Persistence
                 {
                     Guid id = ReadGuid(reader.GetString(0), "Trackers.Id");
 
-                    TrackerData tracker = new(id, reader.GetString(1), reader.GetInt64(2) == 1);
+                    TrackerData tracker = new(
+                        id,
+                        reader.GetString(1),
+                        reader.GetInt64(2) == 1,
+                        reader.GetString(3),
+                        reader.GetString(4));
 
                     trackers.Add(tracker);
                     trackersById.Add(id, tracker);
@@ -311,7 +333,13 @@ namespace SmallSteps.Infrastructure.Persistence
 
             foreach (TrackerData tracker in trackers)
             {
-                result.Add(Tracker.Rehydrate(tracker.Id, tracker.Name, tracker.IsArchived, tracker.Fields));
+                result.Add(Tracker.Rehydrate(
+                    tracker.Id,
+                    tracker.Name,
+                    tracker.Icon,
+                    tracker.Description,
+                    tracker.IsArchived,
+                    tracker.Fields));
             }
 
             transaction.Commit();
@@ -475,11 +503,18 @@ namespace SmallSteps.Infrastructure.Persistence
 
         private sealed class TrackerData
         {
-            public TrackerData(Guid id, string name, bool isArchived)
+            public TrackerData(
+                Guid id,
+                string name,
+                bool isArchived,
+                string icon,
+                string description)
             {
                 Id = id;
                 Name = name;
                 IsArchived = isArchived;
+                Icon = icon;
+                Description = description;
             }
 
             public Guid Id { get; }
@@ -487,6 +522,10 @@ namespace SmallSteps.Infrastructure.Persistence
             public string Name { get; }
 
             public bool IsArchived { get; }
+
+            public string Icon { get; }
+
+            public string Description { get; }
 
             public List<FieldDefinition> Fields { get; } = [];
         }

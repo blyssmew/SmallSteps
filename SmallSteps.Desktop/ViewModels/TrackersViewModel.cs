@@ -1,17 +1,17 @@
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the LICENSE file in the project root for full license details.
 
+namespace SmallSteps.Desktop.ViewModels;
+
 using System;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
 using SmallSteps.Domain.Fields;
 
-namespace SmallSteps.Desktop.ViewModels;
-
 public sealed class TrackersViewModel : ViewModelBase
 {
-    private readonly TrackerPreviewStore _store;
+    private readonly TrackerStore _store;
     private string _searchText = string.Empty;
     private bool _showArchived;
     private bool _isCreateFormVisible;
@@ -20,13 +20,15 @@ public sealed class TrackersViewModel : ViewModelBase
     private string _trackerDescriptionDraft = string.Empty;
     private string _formErrorMessage = string.Empty;
 
-    public TrackersViewModel(TrackerPreviewStore store)
+    public TrackersViewModel(TrackerStore store)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
-        VisibleTrackers = new ObservableCollection<TrackerPreviewViewModel>();
+
+        VisibleTrackers = new ObservableCollection<TrackerItemViewModel>();
         FieldDrafts = new ObservableCollection<TrackerFieldDraftViewModel>();
+
         _store.Trackers.CollectionChanged += OnTrackersChanged;
-        foreach (TrackerPreviewViewModel tracker in _store.Trackers)
+        foreach (TrackerItemViewModel tracker in _store.Trackers)
         {
             tracker.PropertyChanged += OnTrackerPropertyChanged;
         }
@@ -45,9 +47,10 @@ public sealed class TrackersViewModel : ViewModelBase
         Refresh();
     }
 
-    public ObservableCollection<TrackerPreviewViewModel> VisibleTrackers { get; }
+    public ObservableCollection<TrackerItemViewModel> VisibleTrackers { get; }
     public ObservableCollection<TrackerFieldDraftViewModel> FieldDrafts { get; }
-    public string PreviewNotice => "Preview only — edits are kept in memory and will reset when the app closes.";
+
+    public string DataNotice => "Your trackers and entries are saved locally on this device.";
     public string ArchiveToggleText => ShowArchived ? "Show active" : "Show archived";
     public string EmptyStateTitle => ShowArchived ? "No archived trackers" : "No trackers found";
     public string EmptyStateDescription => ShowArchived
@@ -96,7 +99,7 @@ public sealed class TrackersViewModel : ViewModelBase
         {
             if (SetProperty(ref _trackerNameDraft, value))
             {
-                ((RelayCommand)CreateTrackerCommand).NotifyCanExecuteChanged();
+                CreateTrackerCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -137,7 +140,7 @@ public sealed class TrackersViewModel : ViewModelBase
     {
         VisibleTrackers.Clear();
 
-        foreach (TrackerPreviewViewModel tracker in _store.Trackers.Where(MatchesFilter))
+        foreach (TrackerItemViewModel tracker in _store.Trackers.Where(MatchesFilter))
         {
             VisibleTrackers.Add(tracker);
         }
@@ -146,7 +149,7 @@ public sealed class TrackersViewModel : ViewModelBase
         OnPropertyChanged(nameof(HasNoVisibleTrackers));
     }
 
-    private bool MatchesFilter(TrackerPreviewViewModel tracker)
+    private bool MatchesFilter(TrackerItemViewModel tracker)
     {
         if (tracker.IsArchived != ShowArchived)
         {
@@ -162,25 +165,22 @@ public sealed class TrackersViewModel : ViewModelBase
             || tracker.Description.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void RefreshCanCreate()
-    {
-        ((RelayCommand)CreateTrackerCommand).NotifyCanExecuteChanged();
-    }
+    private void RefreshCanCreate() => CreateTrackerCommand.NotifyCanExecuteChanged();
 
     private void AddField() => AddFieldDraft();
 
     private void AddFieldDraft(string name = "New field", string type = "Text")
     {
-        TrackerFieldDraftViewModel field = new(name, type);
-        field.SetRemoveAction(RemoveField);
-        field.PropertyChanged += (_, _) => RefreshCanCreate();
-        FieldDrafts.Add(field);
+        TrackerFieldDraftViewModel draft = new(name, type);
+        draft.SetRemoveAction(RemoveField);
+        draft.PropertyChanged += (_, _) => RefreshCanCreate();
+        FieldDrafts.Add(draft);
         RefreshCanCreate();
     }
 
-    private void RemoveField(TrackerFieldDraftViewModel field)
+    private void RemoveField(TrackerFieldDraftViewModel draft)
     {
-        FieldDrafts.Remove(field);
+        FieldDrafts.Remove(draft);
         RefreshCanCreate();
     }
 
@@ -188,7 +188,7 @@ public sealed class TrackersViewModel : ViewModelBase
     {
         return !string.IsNullOrWhiteSpace(TrackerNameDraft)
             && FieldDrafts.Count > 0
-            && FieldDrafts.All(field => !string.IsNullOrWhiteSpace(field.Name));
+            && FieldDrafts.All(draft => !string.IsNullOrWhiteSpace(draft.Name));
     }
 
     private void CreateTracker()
@@ -199,33 +199,42 @@ public sealed class TrackersViewModel : ViewModelBase
             return;
         }
 
-        PreviewFieldDefinition[] fields = FieldDrafts.Select(field => new PreviewFieldDefinition(
-            Guid.NewGuid(),
-            field.Name.Trim(),
-            Enum.Parse<FieldType>(field.SelectedType, ignoreCase: true))).ToArray();
+        try
+        {
+            FieldDefinition[] fields = FieldDrafts
+                .Select((draft, index) => new FieldDefinition(
+                    draft.Name.Trim(),
+                    Enum.Parse<FieldType>(draft.SelectedType, ignoreCase: true),
+                    index))
+                .ToArray();
 
-        _store.CreateTracker(
-            TrackerNameDraft.Trim(),
-            string.IsNullOrWhiteSpace(TrackerIconDraft) ? "✨" : TrackerIconDraft.Trim(),
-            TrackerDescriptionDraft.Trim(),
-            fields);
+            _store.CreateTracker(
+                TrackerNameDraft.Trim(),
+                string.IsNullOrWhiteSpace(TrackerIconDraft) ? "✨" : TrackerIconDraft.Trim(),
+                TrackerDescriptionDraft.Trim(),
+                fields);
 
-        SearchText = string.Empty;
-        ShowArchived = false;
-        IsCreateFormVisible = false;
-        TrackerNameDraft = string.Empty;
-        TrackerIconDraft = "✨";
-        TrackerDescriptionDraft = string.Empty;
-        FormErrorMessage = string.Empty;
-        FieldDrafts.Clear();
-        AddFieldDraft("Notes", "Text");
-        Refresh();
+            SearchText = string.Empty;
+            ShowArchived = false;
+            IsCreateFormVisible = false;
+            ResetCreateForm();
+            Refresh();
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            FormErrorMessage = exception.Message;
+        }
     }
 
     private void CancelCreate()
     {
         IsCreateFormVisible = false;
         FormErrorMessage = string.Empty;
+        ResetCreateForm();
+    }
+
+    private void ResetCreateForm()
+    {
         TrackerNameDraft = string.Empty;
         TrackerIconDraft = "✨";
         TrackerDescriptionDraft = string.Empty;
@@ -235,9 +244,15 @@ public sealed class TrackersViewModel : ViewModelBase
 
     private void OnTrackersChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            Refresh();
+            return;
+        }
+
         if (e.OldItems is not null)
         {
-            foreach (TrackerPreviewViewModel tracker in e.OldItems)
+            foreach (TrackerItemViewModel tracker in e.OldItems)
             {
                 tracker.PropertyChanged -= OnTrackerPropertyChanged;
             }
@@ -245,7 +260,7 @@ public sealed class TrackersViewModel : ViewModelBase
 
         if (e.NewItems is not null)
         {
-            foreach (TrackerPreviewViewModel tracker in e.NewItems)
+            foreach (TrackerItemViewModel tracker in e.NewItems)
             {
                 tracker.PropertyChanged += OnTrackerPropertyChanged;
             }
@@ -256,9 +271,9 @@ public sealed class TrackersViewModel : ViewModelBase
 
     private void OnTrackerPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(TrackerPreviewViewModel.IsArchived)
-            or nameof(TrackerPreviewViewModel.Name)
-            or nameof(TrackerPreviewViewModel.Description))
+        if (e.PropertyName is nameof(TrackerItemViewModel.IsArchived)
+            or nameof(TrackerItemViewModel.Name)
+            or nameof(TrackerItemViewModel.Description))
         {
             Refresh();
         }

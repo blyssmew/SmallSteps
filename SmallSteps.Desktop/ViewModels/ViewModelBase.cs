@@ -12,8 +12,7 @@ public abstract class ViewModelBase : ObservableObject
 }
 
 /// <summary>
-/// Small command implementation for view-only interactions.
-/// Replace preview actions with application use cases when desktop persistence is connected.
+/// Small command implementation for synchronous desktop interactions.
 /// </summary>
 public sealed class RelayCommand(Action execute, Func<bool>? canExecute = null) : ICommand
 {

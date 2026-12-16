@@ -1,5 +1,5 @@
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
-// See the LICENSE file in the project root for full license details.
+// See the COPYING file in the project root for full license details.
 
 namespace SmallSteps.Tests.ApplicationTest.Trackers
 {
@@ -37,19 +37,37 @@ namespace SmallSteps.Tests.ApplicationTest.Trackers
             Assert.NotEqual(Guid.Empty, tracker.Id);
             Assert.Equal("Daily habits", tracker.Name);
             Assert.Equal(3, tracker.Fields.Count);
-
             Assert.Equal(fields, tracker.Fields);
-
             Assert.Same(tracker, _trackerRepository.GetById(tracker.Id));
-
             Assert.Equal(1, _trackerRepository.Count);
+        }
+
+        [Fact]
+        public void Execute_ShouldPersistTrackerPresentationDetails()
+        {
+            List<FieldDefinition> fields =
+            [
+                new FieldDefinition("Practice completed", FieldType.Checkbox, 0)
+            ];
+
+            Tracker tracker = _useCase.Execute(
+                "Vocalisation",
+                "🗣️",
+                "Daily voice practice.",
+                fields);
+
+            Assert.Equal("🗣️", tracker.Icon);
+            Assert.Equal("Daily voice practice.", tracker.Description);
+
+            Tracker persisted = _trackerRepository.GetById(tracker.Id)!;
+            Assert.Equal("🗣️", persisted.Icon);
+            Assert.Equal("Daily voice practice.", persisted.Description);
         }
 
         [Fact]
         public void Execute_ShouldRejectInvalidTrackerName()
         {
             Assert.Throws<ArgumentException>(() => _useCase.Execute(" ", new List<FieldDefinition>()));
-
             Assert.Equal(0, _trackerRepository.Count);
         }
 
@@ -57,7 +75,6 @@ namespace SmallSteps.Tests.ApplicationTest.Trackers
         public void Execute_ShouldRejectNullFields()
         {
             Assert.Throws<ArgumentNullException>(() => _useCase.Execute("Daily habits", null!));
-
             Assert.Equal(0, _trackerRepository.Count);
         }
     }
