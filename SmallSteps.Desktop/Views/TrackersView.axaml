@@ -5,144 +5,264 @@ See the LICENSE file in the project root for full license details.
 <UserControl
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    x:Class="SmallSteps.Desktop.Views.TrackersView">
+    xmlns:vm="using:SmallSteps.Desktop.ViewModels"
+    x:Class="SmallSteps.Desktop.Views.TrackersView"
+    x:DataType="vm:TrackersViewModel">
 
-    <Grid Classes="page-layout" RowDefinitions="Auto,Auto,*">
-        <StackPanel Grid.Row="0" Classes="spacing-4">
-            <TextBlock Classes="page-title" Text="My Trackers" />
-            <TextBlock Classes="subtitle" Text="Manage your personal milestones and progress." />
+    <Grid
+        Classes="page-layout"
+        RowDefinitions="Auto,Auto,Auto,*">
+        <StackPanel
+            Grid.Row="0"
+            Classes="spacing-4">
+            <TextBlock
+                Classes="page-title"
+                Text="My Trackers" />
+            <TextBlock
+                Classes="subtitle"
+                Text="Manage your personal milestones and progress." />
+            <TextBlock
+                Classes="caption wrapped"
+                Text="{Binding PreviewNotice}" />
         </StackPanel>
 
-        <Grid Grid.Row="1" Classes="column-gap-16" ColumnDefinitions="*,Auto">
-            <TextBox Grid.Column="0" Classes="text-input" PlaceholderText="Search trackers..." VerticalAlignment="Center" />
-            <Button Grid.Column="1" Classes="primary smooth" Content="+ Create New Tracker" VerticalAlignment="Center" />
+        <Grid
+            Grid.Row="1"
+            Classes="column-gap-12"
+            ColumnDefinitions="*,Auto,Auto">
+            <TextBox
+                Grid.Column="0"
+                Classes="text-input"
+                PlaceholderText="Search trackers..."
+                Text="{Binding SearchText, Mode=TwoWay}"
+                VerticalAlignment="Center" />
+            <Button
+                Grid.Column="1"
+                Classes="secondary smooth"
+                Content="{Binding ArchiveToggleText}"
+                Command="{Binding ToggleArchiveFilterCommand}"
+                VerticalAlignment="Center" />
+            <Button
+                Grid.Column="2"
+                Classes="primary smooth"
+                Content="+ Create New Tracker"
+                Command="{Binding ShowCreateFormCommand}"
+                VerticalAlignment="Center" />
         </Grid>
 
-        <ScrollViewer Grid.Row="2" Classes="page-scroll tracker-grid-scroll">
-            <ItemsControl>
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <WrapPanel Classes="tracker-grid" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.Items>
+        <!-- Inline create form keeps the flow simple and avoids a separate modal window. -->
+        <Border
+            Grid.Row="2"
+            Classes="card"
+            IsVisible="{Binding IsCreateFormVisible}">
+            <StackPanel Classes="spacing-12">
+                <TextBlock
+                    Classes="section-title"
+                    Text="Create a Tracker" />
+                <Grid
+                    ColumnDefinitions="*,Auto"
+                    Classes="column-gap-12">
+                    <StackPanel
+                        Grid.Column="0"
+                        Classes="spacing-4">
+                        <TextBlock
+                            Classes="subtitle"
+                            Text="Tracker name" />
+                        <TextBox
+                            Classes="text-input"
+                            Text="{Binding TrackerNameDraft, Mode=TwoWay}"
+                            PlaceholderText="e.g. Reading habit" />
+                    </StackPanel>
+                    <StackPanel
+                        Grid.Column="1"
+                        Classes="spacing-4"
+                        Width="100">
+                        <TextBlock
+                            Classes="subtitle"
+                            Text="Icon" />
+                        <TextBox
+                            Classes="text-input"
+                            Text="{Binding TrackerIconDraft, Mode=TwoWay}"
+                            HorizontalContentAlignment="Center" />
+                    </StackPanel>
+                </Grid>
 
-                    <!-- Example tracker: standard card -->
-                    <Border Classes="card compact tracker-card">
-                        <Grid RowDefinitions="Auto,*,Auto">
-                            <StackPanel Grid.Row="0" Classes="row spacing-8">
-                                <TextBlock Classes="visual-icon tracker-icon" Text="🔊" />
-                                <TextBlock Classes="item-title" Text="Vocalisation" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Classes="spacing-2" VerticalAlignment="Center">
-                                <TextBlock Classes="caption" Text="Entries: 15" />
-                                <TextBlock Classes="caption" Text="Goal: 3x/week" />
-                                <TextBlock Classes="caption" Text="Last updated: 2 hours ago" />
-                            </StackPanel>
-                            <Grid Grid.Row="2" Classes="column-gap-8" ColumnDefinitions="*,*">
-                                <Button Grid.Column="0" Classes="secondary smooth compact full-width" Content="View Details" />
-                                <Button Grid.Column="1" Classes="primary smooth compact full-width" Content="Log Entry" />
-                            </Grid>
-                        </Grid>
-                    </Border>
+                <StackPanel Classes="spacing-4">
+                    <TextBlock
+                        Classes="subtitle"
+                        Text="Description (optional)" />
+                    <TextBox
+                        Classes="text-input"
+                        Text="{Binding TrackerDescriptionDraft, Mode=TwoWay}"
+                        PlaceholderText="What would you like to track?" />
+                </StackPanel>
 
-                    <!-- Example tracker: accent card -->
-                    <Border Classes="card compact accent tracker-card">
-                        <Grid RowDefinitions="Auto,*,Auto">
-                            <StackPanel Grid.Row="0" Classes="row spacing-8">
-                                <TextBlock Classes="visual-icon tracker-icon" Text="👗" />
-                                <TextBlock Classes="item-title wrapped" Text="Expression de genre" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Classes="spacing-2" VerticalAlignment="Center">
-                                <TextBlock Classes="caption" Text="Entries: 22" />
-                                <TextBlock Classes="caption" Text="Goal: Daily reflection" />
-                                <TextBlock Classes="caption" Text="Last updated: Yesterday" />
-                            </StackPanel>
-                            <Grid Grid.Row="2" Classes="column-gap-8" ColumnDefinitions="*,*">
-                                <Button Grid.Column="0" Classes="secondary smooth compact full-width" Content="View Details" />
-                                <Button Grid.Column="1" Classes="primary smooth compact full-width" Content="Log Entry" />
-                            </Grid>
-                        </Grid>
-                    </Border>
+                <StackPanel Classes="spacing-8">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock
+                            Grid.Column="0"
+                            Classes="section-title"
+                            Text="Fields" />
+                        <Button
+                            Grid.Column="1"
+                            Classes="secondary compact"
+                            Content="+ Add field"
+                            Command="{Binding AddFieldCommand}" />
+                    </Grid>
+                    <ScrollViewer
+                        Classes="page-scroll"
+                        MaxHeight="240">
+                        <ItemsControl ItemsSource="{Binding FieldDrafts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TrackerFieldDraftViewModel">
+                                    <Grid
+                                        ColumnDefinitions="2*,*,Auto"
+                                        Classes="column-gap-8">
+                                        <TextBox
+                                            Grid.Column="0"
+                                            Classes="text-input"
+                                            Text="{Binding Name, Mode=TwoWay}"
+                                            PlaceholderText="Field name" />
+                                        <ComboBox
+                                            Grid.Column="1"
+                                            ItemsSource="{Binding TypeOptions}"
+                                            SelectedItem="{Binding SelectedType, Mode=TwoWay}"
+                                            VerticalAlignment="Center" />
+                                        <Button
+                                            Grid.Column="2"
+                                            Classes="hyperlink"
+                                            Content="Remove"
+                                            Command="{Binding RemoveCommand}"
+                                            VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock
+                        Classes="caption"
+                        Text="A tracker needs a name and at least one named field." />
+                </StackPanel>
 
-                    <!-- Example tracker -->
-                    <Border Classes="card compact tracker-card">
-                        <Grid RowDefinitions="Auto,*,Auto">
-                            <StackPanel Grid.Row="0" Classes="row spacing-8">
-                                <TextBlock Classes="visual-icon tracker-icon" Text="🧘" />
-                                <TextBlock Classes="item-title wrapped" Text="Mindfulness Practice" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Classes="spacing-2" VerticalAlignment="Center">
-                                <TextBlock Classes="caption" Text="Entries: 15" />
-                                <TextBlock Classes="caption" Text="Goal: 3x/week" />
-                                <TextBlock Classes="caption" Text="Last updated: 2 hours ago" />
-                            </StackPanel>
-                            <Grid Grid.Row="2" Classes="column-gap-8" ColumnDefinitions="*,*">
-                                <Button Grid.Column="0" Classes="secondary smooth compact full-width" Content="View Details" />
-                                <Button Grid.Column="1" Classes="primary smooth compact full-width" Content="Log Entry" />
-                            </Grid>
-                        </Grid>
-                    </Border>
+                <TextBlock
+                    Classes="caption"
+                    Foreground="{DynamicResource AccentTextBrush}"
+                    Text="{Binding FormErrorMessage}"
+                    IsVisible="{Binding HasFormError}" />
+                <StackPanel
+                    Classes="row spacing-8"
+                    HorizontalAlignment="Right">
+                    <Button
+                        Classes="secondary smooth"
+                        Content="Cancel"
+                        Command="{Binding CancelCreateCommand}" />
+                    <Button
+                        Classes="primary smooth"
+                        Content="Create Tracker"
+                        Command="{Binding CreateTrackerCommand}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
 
-                    <!-- Example tracker -->
-                    <Border Classes="card compact tracker-card">
-                        <Grid RowDefinitions="Auto,*,Auto">
-                            <StackPanel Grid.Row="0" Classes="row spacing-8">
-                                <TextBlock Classes="visual-icon tracker-icon" Text="🧘" />
-                                <TextBlock Classes="item-title wrapped" Text="Mindfulness Practice" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Classes="spacing-2" VerticalAlignment="Center">
-                                <TextBlock Classes="caption" Text="Entries: 10" />
-                                <TextBlock Classes="caption" Text="Goal: 3x/week" />
-                                <TextBlock Classes="caption" Text="Last updated: 2 hours ago" />
-                            </StackPanel>
-                            <Grid Grid.Row="2" Classes="column-gap-8" ColumnDefinitions="*,*">
-                                <Button Grid.Column="0" Classes="secondary smooth compact full-width" Content="View Details" />
-                                <Button Grid.Column="1" Classes="primary smooth compact full-width" Content="Log Entry" />
-                            </Grid>
-                        </Grid>
-                    </Border>
+        <Grid Grid.Row="3">
+            <ScrollViewer
+                Classes="page-scroll tracker-grid-scroll"
+                IsVisible="{Binding HasVisibleTrackers}">
+                <ItemsControl ItemsSource="{Binding VisibleTrackers}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Classes="tracker-grid" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TrackerPreviewViewModel">
+                            <Border Classes="card compact tracker-card">
+                                <Grid RowDefinitions="Auto,*,Auto">
+                                    <StackPanel
+                                        Grid.Row="0"
+                                        Classes="row spacing-8">
+                                        <TextBlock
+                                            Classes="visual-icon tracker-icon"
+                                            Text="{Binding Icon}" />
+                                        <TextBlock
+                                            Classes="item-title wrapped"
+                                            Text="{Binding Name}"
+                                            VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel
+                                        Grid.Row="1"
+                                        Classes="spacing-2"
+                                        VerticalAlignment="Center">
+                                        <TextBlock
+                                            Classes="caption wrapped"
+                                            Text="{Binding Description}" />
+                                        <TextBlock
+                                            Classes="caption"
+                                            Text="{Binding EntryCountLabel}" />
+                                        <TextBlock
+                                            Classes="caption"
+                                            Text="{Binding LastUpdatedLabel}" />
+                                        <TextBlock
+                                            Classes="status-indicator caption"
+                                            Text="Archived"
+                                            IsVisible="{Binding IsArchived}" />
+                                    </StackPanel>
+                                    <Grid
+                                        Grid.Row="2"
+                                        Classes="column-gap-8"
+                                        ColumnDefinitions="*,*"
+                                        IsVisible="{Binding CanLogEntry}">
+                                        <Button
+                                            Grid.Column="0"
+                                            Classes="secondary smooth compact full-width"
+                                            Content="View Details"
+                                            Command="{Binding OpenCommand}" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Classes="primary smooth compact full-width"
+                                            Content="Log Entry"
+                                            Command="{Binding LogEntryCommand}" />
+                                    </Grid>
+                                    <Grid
+                                        Grid.Row="2"
+                                        Classes="column-gap-8"
+                                        ColumnDefinitions="*,*"
+                                        IsVisible="{Binding IsArchived}">
+                                        <Button
+                                            Grid.Column="0"
+                                            Classes="secondary smooth compact full-width"
+                                            Content="View Details"
+                                            Command="{Binding OpenCommand}" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Classes="primary smooth compact full-width"
+                                            Content="Restore"
+                                            Command="{Binding RestoreCommand}" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
 
-                    <!-- Example tracker: accent card -->
-                    <Border Classes="card compact accent tracker-card">
-                        <Grid RowDefinitions="Auto,*,Auto">
-                            <StackPanel Grid.Row="0" Classes="row spacing-8">
-                                <TextBlock Classes="visual-icon tracker-icon" Text="👗" />
-                                <TextBlock Classes="item-title wrapped" Text="Style Exploration" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Classes="spacing-2" VerticalAlignment="Center">
-                                <TextBlock Classes="caption" Text="Entries: 23" />
-                                <TextBlock Classes="caption" Text="Goal: Daily reflection" />
-                                <TextBlock Classes="caption" Text="Last updated: Yesterday" />
-                            </StackPanel>
-                            <Grid Grid.Row="2" Classes="column-gap-8" ColumnDefinitions="*,*">
-                                <Button Grid.Column="0" Classes="secondary smooth compact full-width" Content="View Details" />
-                                <Button Grid.Column="1" Classes="primary smooth compact full-width" Content="Log Entry" />
-                            </Grid>
-                        </Grid>
-                    </Border>
-
-                    <!-- Example tracker -->
-                    <Border Classes="card compact tracker-card">
-                        <Grid RowDefinitions="Auto,*,Auto">
-                            <StackPanel Grid.Row="0" Classes="row spacing-8">
-                                <TextBlock Classes="visual-icon tracker-icon" Text="📖" />
-                                <TextBlock Classes="item-title wrapped" Text="Identity Journaling" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <StackPanel Grid.Row="1" Classes="spacing-2" VerticalAlignment="Center">
-                                <TextBlock Classes="caption" Text="Entries: 12" />
-                                <TextBlock Classes="caption" Text="Goal: Daily reflection" />
-                                <TextBlock Classes="caption" Text="Last updated: 2 hours ago" />
-                            </StackPanel>
-                            <Grid Grid.Row="2" Classes="column-gap-8" ColumnDefinitions="*,*">
-                                <Button Grid.Column="0" Classes="secondary smooth compact full-width" Content="View Details" />
-                                <Button Grid.Column="1" Classes="primary smooth compact full-width" Content="Log Entry" />
-                            </Grid>
-                        </Grid>
-                    </Border>
-
-                </ItemsControl.Items>
-            </ItemsControl>
-        </ScrollViewer>
+            <Border
+                Classes="card"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Top"
+                IsVisible="{Binding HasNoVisibleTrackers}">
+                <StackPanel
+                    Classes="spacing-8"
+                    HorizontalAlignment="Center">
+                    <TextBlock
+                        Classes="section-title"
+                        Text="{Binding EmptyStateTitle}" />
+                    <TextBlock
+                        Classes="subtitle"
+                        Text="{Binding EmptyStateDescription}"
+                        TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

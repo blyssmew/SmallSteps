@@ -5,120 +5,154 @@ See the LICENSE file in the project root for full license details.
 <UserControl
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    x:Class="SmallSteps.Desktop.Views.TrackerDetailView">
+    xmlns:vm="using:SmallSteps.Desktop.ViewModels"
+    x:Class="SmallSteps.Desktop.Views.TrackerDetailView"
+    x:DataType="vm:TrackerDetailViewModel">
 
     <ScrollViewer Classes="page-scroll">
-        <Grid Classes="page-layout" RowDefinitions="Auto,Auto,*">
+        <Grid Classes="page-layout" RowDefinitions="Auto,Auto,Auto,Auto,*">
 
             <!-- Selected tracker -->
-            <Grid Grid.Row="0" Classes="column-gap-16" ColumnDefinitions="*,Auto">
-                <TextBlock
-                    Grid.Column="0"
-                    Classes="page-title"
-                    Text="Vocalisation Practice"
-                    VerticalAlignment="Center" />
+            <Grid Grid.Row="0" Classes="column-gap-12" ColumnDefinitions="Auto,*,Auto">
                 <Button
-                    Grid.Column="1"
+                    Grid.Column="0"
                     Classes="secondary compact"
-                    Content="⚙️"
+                    Content="← Trackers"
+                    Command="{Binding BackCommand}"
+                    VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Classes="spacing-2" VerticalAlignment="Center">
+                    <TextBlock Classes="page-title" Text="{Binding Tracker.Name}" />
+                    <TextBlock Classes="subtitle" Text="{Binding Tracker.Description}" />
+                </StackPanel>
+                <Button
+                    Grid.Column="2"
+                    Classes="secondary compact"
+                    Content="⚙ Tracker settings"
+                    Command="{Binding OpenTrackerSettingsCommand}"
                     VerticalAlignment="Center" />
             </Grid>
 
-            <!-- New entry form -->
-            <Border Grid.Row="1" Classes="card">
-                <StackPanel Classes="spacing-16">
-                    <TextBlock Classes="section-title" Text="Add New Entry" />
+            <!-- Archived state -->
+            <Border Grid.Row="2" Classes="inset-card" IsVisible="{Binding IsArchiveNoticeVisible}">
+                <TextBlock Classes="subtitle wrapped" Text="This tracker is archived. Restore it from Tracker Settings to add or edit entries." />
+            </Border>
 
-                    <CheckBox
-                        Classes="form-checkbox"
-                        Content="Completed Practice?"
-                        IsChecked="True" />
-
-                    <StackPanel Classes="spacing-6">
-                        <TextBlock Classes="subtitle" Text="Duration (minutes)" />
-                        <TextBox Classes="text-input" PlaceholderText="e.g. 20" />
-                    </StackPanel>
-
-                    <StackPanel Classes="spacing-6">
-                        <TextBlock Classes="subtitle" Text="Mood / Quality Rating" />
-                        <StackPanel Classes="row spacing-8">
-                            <TextBlock Classes="rating-star" Text="★" />
-                            <TextBlock Classes="rating-star" Text="★" />
-                            <TextBlock Classes="rating-star" Text="★" />
-                            <TextBlock Classes="rating-star" Text="★" />
-                            <TextBlock Classes="rating-star empty" Text="☆" />
+            <!-- Tracker settings -->
+            <Border Grid.Row="1" Classes="card" IsVisible="{Binding IsTrackerSettingsVisible}">
+                <StackPanel Classes="spacing-12">
+                    <TextBlock Classes="section-title" Text="Tracker Settings" />
+                    <Grid ColumnDefinitions="*,Auto" Classes="column-gap-12">
+                        <StackPanel Grid.Column="0" Classes="spacing-4">
+                            <TextBlock Classes="subtitle" Text="Name" />
+                            <TextBox Classes="text-input" Text="{Binding TrackerNameDraft, Mode=TwoWay}" />
                         </StackPanel>
+                        <StackPanel Grid.Column="1" Classes="spacing-4" Width="100">
+                            <TextBlock Classes="subtitle" Text="Icon" />
+                            <TextBox Classes="text-input" Text="{Binding TrackerIconDraft, Mode=TwoWay}" HorizontalContentAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Classes="spacing-4">
+                        <TextBlock Classes="subtitle" Text="Description" />
+                        <TextBox Classes="text-input" Text="{Binding TrackerDescriptionDraft, Mode=TwoWay}" />
                     </StackPanel>
-
-                    <StackPanel Classes="spacing-6">
-                        <TextBlock Classes="subtitle" Text="Notes" />
-                        <TextBox
-                            Classes="text-input multiline-input"
-                            PlaceholderText="Share how the exercise went..." />
-                    </StackPanel>
-
-                    <Button Classes="primary smooth full-width" Content="Add Entry" />
+                    <TextBlock Classes="caption" Foreground="{DynamicResource AccentTextBrush}" Text="{Binding SettingsErrorMessage}" IsVisible="{Binding HasSettingsError}" />
+                    <Grid ColumnDefinitions="*,Auto,Auto" Classes="column-gap-8">
+                        <Button Grid.Column="0" Classes="secondary smooth align-left" Content="Archive tracker" Command="{Binding ArchiveTrackerCommand}" IsVisible="{Binding IsActiveNoticeVisible}" />
+                        <Button Grid.Column="0" Classes="secondary smooth align-left" Content="Restore tracker" Command="{Binding RestoreTrackerCommand}" IsVisible="{Binding IsArchived}" />
+                        <Button Grid.Column="1" Classes="secondary smooth" Content="Cancel" Command="{Binding CancelTrackerSettingsCommand}" />
+                        <Button Grid.Column="2" Classes="primary smooth" Content="Save" Command="{Binding SaveTrackerSettingsCommand}" />
+                    </Grid>
                 </StackPanel>
             </Border>
 
-            <!-- Example practice history; entries will later come from the selected tracker -->
-            <Border Grid.Row="2" Classes="card">
+            <!-- New entry / edit entry form -->
+            <Border Grid.Row="3" Classes="card" IsEnabled="{Binding CanEditEntries}">
                 <StackPanel Classes="spacing-16">
-                    <TextBlock Classes="section-title" Text="Practice History" />
-
-                    <ItemsControl>
+                    <TextBlock Classes="section-title" Text="{Binding EntryFormTitle}" />
+                    <ItemsControl ItemsSource="{Binding EntryFields}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <StackPanel Classes="spacing-12" />
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
-                        <ItemsControl.Items>
-
-                            <Border Classes="inset-card">
-                                <Grid Classes="column-gap-12" ColumnDefinitions="Auto,*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="visual-icon tracker-icon status-indicator" Text="●" />
-                                    <StackPanel Grid.Column="1" Classes="spacing-2">
-                                        <TextBlock Classes="item-title wrapped" Text="October 26, 2026 — 20 mins (★★★★☆)" />
-                                        <TextBlock Classes="caption wrapped" Text="Focused on head voice and breath support. Felt very stable." />
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EntryFieldInputViewModel">
+                                <StackPanel Classes="spacing-6">
+                                    <CheckBox
+                                        Classes="form-checkbox"
+                                        Content="{Binding Name}"
+                                        IsChecked="{Binding BooleanValue, Mode=TwoWay}"
+                                        IsVisible="{Binding IsCheckbox}" />
+                                    <StackPanel Classes="spacing-6" IsVisible="{Binding IsDuration}">
+                                        <TextBlock Classes="subtitle" Text="{Binding InputLabel}" />
+                                        <TextBox Classes="text-input" Text="{Binding TextValue, Mode=TwoWay}" PlaceholderText="e.g. 20" />
                                     </StackPanel>
-                                    <Button Grid.Column="2" Classes="hyperlink" Content="Edit" VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
-
-                            <Border Classes="inset-card">
-                                <Grid Classes="column-gap-12" ColumnDefinitions="Auto,*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="visual-icon tracker-icon status-indicator" Text="●" />
-                                    <StackPanel Grid.Column="1" Classes="spacing-2">
-                                        <TextBlock Classes="item-title wrapped" Text="October 25, 2026 — 15 mins (★★★☆☆)" />
-                                        <TextBlock Classes="caption wrapped" Text="Voice felt a bit raspy today, kept warm-ups shorter and gentle." />
+                                    <StackPanel Classes="spacing-6" IsVisible="{Binding IsText}">
+                                        <TextBlock Classes="subtitle" Text="{Binding Name}" />
+                                        <TextBox
+                                            Classes="text-input multiline-input"
+                                            Text="{Binding TextValue, Mode=TwoWay}"
+                                            PlaceholderText="Write a note..." />
                                     </StackPanel>
-                                    <Button Grid.Column="2" Classes="hyperlink" Content="Edit" VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="caption" Foreground="{DynamicResource AccentTextBrush}" Text="{Binding EntryErrorMessage}" IsVisible="{Binding HasEntryError}" />
+                    <StackPanel Classes="row spacing-8" HorizontalAlignment="Right">
+                        <Button
+                            Classes="secondary smooth"
+                            Content="Cancel Edit"
+                            Command="{Binding CancelEntryCommand}"
+                            IsVisible="{Binding IsEditingEntry}" />
+                        <Button
+                            Classes="primary smooth"
+                            Content="{Binding SaveEntryLabel}"
+                            Command="{Binding SaveEntryCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
 
-                            <Border Classes="inset-card">
-                                <Grid Classes="column-gap-12" ColumnDefinitions="Auto,*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="visual-icon tracker-icon status-indicator" Text="●" />
-                                    <StackPanel Grid.Column="1" Classes="spacing-2">
-                                        <TextBlock Classes="item-title wrapped" Text="October 24, 2026 — 25 mins (★★★★★)" />
-                                        <TextBlock Classes="caption wrapped" Text="Amazing resonance breakthrough! Hit target high notes cleanly." />
-                                    </StackPanel>
-                                    <Button Grid.Column="2" Classes="hyperlink" Content="Edit" VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
+            <!-- Practice history -->
+            <Border Grid.Row="4" Classes="card">
+                <StackPanel Classes="spacing-16">
+                    <TextBlock Classes="section-title" Text="Entry History" />
 
-                            <Border Classes="inset-card">
-                                <Grid Classes="column-gap-12" ColumnDefinitions="Auto,*,Auto">
-                                    <TextBlock Grid.Column="0" Classes="visual-icon tracker-icon status-indicator" Text="●" />
-                                    <StackPanel Grid.Column="1" Classes="spacing-2">
-                                        <TextBlock Classes="item-title wrapped" Text="October 22, 2026 — 30 mins (★★★★☆)" />
-                                        <TextBlock Classes="caption wrapped" Text="Worked on pitch stability, vowel modification, and posture." />
-                                    </StackPanel>
-                                    <Button Grid.Column="2" Classes="hyperlink" Content="Edit" VerticalAlignment="Center" />
-                                </Grid>
-                            </Border>
+                    <Border Classes="inset-card" IsVisible="{Binding IsDeleteConfirmationVisible}">
+                        <StackPanel Classes="spacing-8">
+                            <TextBlock Classes="subtitle wrapped" Text="{Binding DeleteConfirmationText}" />
+                            <StackPanel Classes="row spacing-8" HorizontalAlignment="Right">
+                                <Button Classes="secondary compact" Content="Cancel" Command="{Binding CancelDeleteCommand}" />
+                                <Button Classes="primary compact" Content="Delete Entry" Command="{Binding ConfirmDeleteCommand}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
 
-                        </ItemsControl.Items>
+                    <TextBlock
+                        Classes="subtitle"
+                        Text="No entries yet. Add the first one above."
+                        IsVisible="{Binding Tracker.HasNoEntries}" />
+                    <ItemsControl ItemsSource="{Binding Tracker.Entries}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Classes="spacing-12" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EntryPreviewViewModel">
+                                <Border Classes="inset-card">
+                                    <Grid Classes="column-gap-12" ColumnDefinitions="Auto,*,Auto,Auto">
+                                        <TextBlock Grid.Column="0" Classes="visual-icon tracker-icon status-indicator" Text="●" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="1" Classes="spacing-2">
+                                            <TextBlock Classes="item-title wrapped" Text="{Binding DateLabel}" />
+                                            <TextBlock Classes="caption wrapped" Text="{Binding Summary}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="2" Classes="hyperlink" Content="Edit" Command="{Binding EditCommand}" VerticalAlignment="Center" />
+                                        <Button Grid.Column="3" Classes="hyperlink" Content="Delete" Command="{Binding DeleteCommand}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </StackPanel>
             </Border>

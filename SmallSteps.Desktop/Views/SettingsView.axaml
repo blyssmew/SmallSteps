@@ -5,12 +5,17 @@ See the LICENSE file in the project root for full license details.
 <UserControl
     xmlns="https://github.com/avaloniaui"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    x:Class="SmallSteps.Desktop.Views.SettingsView">
+    xmlns:vm="using:SmallSteps.Desktop.ViewModels"
+    x:Class="SmallSteps.Desktop.Views.SettingsView"
+    x:DataType="vm:SettingsViewModel">
 
     <ScrollViewer Classes="page-scroll">
         <Grid Classes="page-layout" RowDefinitions="Auto,Auto,*">
 
-            <TextBlock Grid.Row="0" Classes="page-title" Text="Settings" />
+            <StackPanel Grid.Row="0" Classes="spacing-4">
+                <TextBlock Classes="page-title" Text="Settings" />
+                <TextBlock Classes="subtitle" Text="Personalize the look and manage local application data." />
+            </StackPanel>
 
             <Grid Grid.Row="1" Classes="two-column-layout" ColumnDefinitions="*,*">
 
@@ -19,16 +24,37 @@ See the LICENSE file in the project root for full license details.
                     <StackPanel Classes="spacing-16">
                         <TextBlock Classes="section-title" Text="Appearance" />
                         <StackPanel Classes="spacing-8">
-                            <TextBlock Classes="subtitle" Text="Color theme" />
+                            <TextBlock Classes="subtitle" Text="Choose a color theme" />
                             <StackPanel Classes="row spacing-12">
-                                <Border Classes="theme-swatch swatch-blue selected" />
-                                <Border Classes="theme-swatch swatch-pink" />
-                                <Border Classes="theme-swatch swatch-purple" />
-                                <Border Classes="theme-swatch swatch-cream" />
+                                <Button Command="{Binding SelectBlueCommand}" Background="Transparent" BorderThickness="0" Padding="0">
+                                    <Grid>
+                                        <Border Classes="theme-swatch swatch-blue" Classes.selected="{Binding IsBlueSelected}" />
+                                        <TextBlock Text="✓" IsVisible="{Binding IsBlueSelected}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="#19313D" />
+                                    </Grid>
+                                </Button>
+                                <Button Command="{Binding SelectPinkCommand}" Background="Transparent" BorderThickness="0" Padding="0">
+                                    <Grid>
+                                        <Border Classes="theme-swatch swatch-pink" Classes.selected="{Binding IsPinkSelected}" />
+                                        <TextBlock Text="✓" IsVisible="{Binding IsPinkSelected}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="#3C1C27" />
+                                    </Grid>
+                                </Button>
+                                <Button Command="{Binding SelectPurpleCommand}" Background="Transparent" BorderThickness="0" Padding="0">
+                                    <Grid>
+                                        <Border Classes="theme-swatch swatch-purple" Classes.selected="{Binding IsPurpleSelected}" />
+                                        <TextBlock Text="✓" IsVisible="{Binding IsPurpleSelected}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="#302147" />
+                                    </Grid>
+                                </Button>
+                                <Button Command="{Binding SelectBeigeCommand}" Background="Transparent" BorderThickness="0" Padding="0">
+                                    <Grid>
+                                        <Border Classes="theme-swatch swatch-cream" Classes.selected="{Binding IsBeigeSelected}" />
+                                        <TextBlock Text="✓" IsVisible="{Binding IsBeigeSelected}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="Bold" Foreground="#332D24" />
+                                    </Grid>
+                                </Button>
                             </StackPanel>
+                            <TextBlock Classes="caption" Text="{Binding SelectedPaletteDescription}" />
                         </StackPanel>
-                        <Button Classes="primary smooth full-width" Content="Save Theme" />
-                        <Button Classes="secondary smooth centered" Content="Palettes works!" Click="TogglePalette_Click" />
+                        <Button Classes="primary smooth full-width" Content="Apply Theme" Command="{Binding ApplyThemeCommand}" />
+                        <TextBlock Classes="caption" Text="{Binding StatusMessage}" />
                     </StackPanel>
                 </Border>
 
@@ -36,17 +62,11 @@ See the LICENSE file in the project root for full license details.
                 <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
                     <StackPanel Classes="spacing-16">
                         <TextBlock Classes="section-title" Text="Local Data" />
-                        <Button Classes="primary smooth align-left" Content="📥  Export Data" />
-                        <StackPanel Classes="spacing-6">
-                            <TextBlock
-                                Classes="subtitle wrapped"
-                                Text="Local storage folder path for the SQLite database:" />
-                            <TextBox
-                                Classes="text-input"
-                                Text="C:/Users/Blyss/AppData/Local/SmallSteps"
-                                IsReadOnly="True" />
-                        </StackPanel>
-                        <Button Classes="primary smooth align-left" Content="Change Folder" />
+                        <TextBlock Classes="subtitle wrapped" Text="The planned SQLite storage folder on this device:" />
+                        <TextBox Classes="text-input" Text="{Binding ExpectedDataFolder}" IsReadOnly="True" />
+                        <TextBlock Classes="caption wrapped" Text="{Binding StorageStatus}" />
+                        <Button Classes="primary smooth align-left" Content="📥  Export Data" IsEnabled="False" ToolTip.Tip="Available after desktop storage is connected." />
+                        <Button Classes="secondary smooth align-left" Content="Change Folder" IsEnabled="False" ToolTip.Tip="Available after desktop storage is connected." />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -58,15 +78,11 @@ See the LICENSE file in the project root for full license details.
                     <StackPanel Classes="spacing-2">
                         <TextBlock Classes="page-title" Text="SmallSteps" />
                         <TextBlock Classes="caption" Text="Version 0.0.1" />
+                        <TextBlock Classes="caption" Text="Licensed under the GNU General Public License v3.0." />
                     </StackPanel>
                     <TextBlock
                         Classes="subtitle wrapped"
-                        Text="Your data is stored locally on your device only. We prioritize your privacy and do not collect or transmit your personal data." />
-                    <StackPanel Classes="row spacing-20">
-                        <Button Classes="hyperlink" Content="Licenses" />
-                        <Button Classes="hyperlink" Content="Support" />
-                        <Button Classes="hyperlink" Content="Terms" />
-                    </StackPanel>
+                        Text="SmallSteps is designed to keep personal progress data local to your device. The desktop interface is currently using temporary preview data while its persistence connection is being prepared." />
                 </StackPanel>
             </Border>
 

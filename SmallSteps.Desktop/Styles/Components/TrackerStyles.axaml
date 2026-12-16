@@ -9,13 +9,13 @@ See the LICENSE file in the project root for full license details.
     <!-- Size of cards in the tracker gallery -->
     <Style Selector="Border.tracker-card">
         <Setter Property="Width" Value="276" />
-        <Setter Property="Height" Value="148" />
+        <Setter Property="Height" Value="172" />
     </Style>
 
     <!-- Wrapping layout leaves a consistent gap around tracker cards -->
     <Style Selector="WrapPanel.tracker-grid">
         <Setter Property="ItemWidth" Value="290" />
-        <Setter Property="ItemHeight" Value="160" />
+        <Setter Property="ItemHeight" Value="184" />
     </Style>
 
     <Style Selector="ScrollViewer.tracker-grid-scroll">
