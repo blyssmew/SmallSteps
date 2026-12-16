@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SmallSteps.Application\SmallSteps.Application.csproj" />
     <ProjectReference Include="..\SmallSteps.Domain\SmallSteps.Domain.csproj" />
+    <ProjectReference Include="..\SmallSteps.Infrastructure\SmallSteps.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
