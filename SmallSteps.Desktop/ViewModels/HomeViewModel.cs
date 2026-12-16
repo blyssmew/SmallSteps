@@ -38,6 +38,7 @@ public sealed class HomeViewModel : ViewModelBase
         RecentEntries.Clear();
 
         foreach (EntryItemViewModel entry in _store.Trackers
+                     .Where(tracker => !tracker.IsArchived)
                      .SelectMany(tracker => tracker.Entries)
                      .OrderByDescending(entry => entry.Date)
                      .Take(8))

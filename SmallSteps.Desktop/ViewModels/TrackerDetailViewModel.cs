@@ -15,6 +15,7 @@ public sealed class TrackerDetailViewModel : ViewModelBase
     private readonly TrackerStore _store;
     private readonly Action _backAction;
     private bool _isTrackerSettingsVisible;
+    private bool _isDeleteTrackerConfirmationVisible;
     private string _trackerNameDraft = string.Empty;
     private string _trackerIconDraft = string.Empty;
     private string _trackerDescriptionDraft = string.Empty;
@@ -39,7 +40,10 @@ public sealed class TrackerDetailViewModel : ViewModelBase
         CancelEntryCommand = new RelayCommand(CancelEntry);
         OpenTrackerSettingsCommand = new RelayCommand(OpenTrackerSettings);
         SaveTrackerSettingsCommand = new RelayCommand(SaveTrackerSettings);
-        CancelTrackerSettingsCommand = new RelayCommand(() => IsTrackerSettingsVisible = false);
+        CancelTrackerSettingsCommand = new RelayCommand(CancelTrackerSettings);
+        DeleteTrackerCommand = new RelayCommand(() => IsDeleteTrackerConfirmationVisible = true);
+        ConfirmDeleteTrackerCommand = new RelayCommand(ConfirmDeleteTracker);
+        CancelDeleteTrackerCommand = new RelayCommand(() => IsDeleteTrackerConfirmationVisible = false);
         ArchiveTrackerCommand = new RelayCommand(
             () => _store.ArchiveTracker(Tracker),
             () => !Tracker.IsArchived);
@@ -65,6 +69,9 @@ public sealed class TrackerDetailViewModel : ViewModelBase
     public RelayCommand OpenTrackerSettingsCommand { get; }
     public RelayCommand SaveTrackerSettingsCommand { get; }
     public RelayCommand CancelTrackerSettingsCommand { get; }
+    public RelayCommand DeleteTrackerCommand { get; }
+    public RelayCommand ConfirmDeleteTrackerCommand { get; }
+    public RelayCommand CancelDeleteTrackerCommand { get; }
     public RelayCommand ArchiveTrackerCommand { get; }
     public RelayCommand RestoreTrackerCommand { get; }
     public RelayCommand BackCommand { get; }
@@ -74,6 +81,9 @@ public sealed class TrackerDetailViewModel : ViewModelBase
     public bool CanEditEntries => !Tracker.IsArchived;
     public bool IsArchived => Tracker.IsArchived;
     public bool IsEditingEntry => _isEditingEntry;
+    public bool IsDeleteTrackerButtonVisible => !IsDeleteTrackerConfirmationVisible;
+    public string DeleteTrackerConfirmationText =>
+        $"Permanently delete '{Tracker.Name}' and all its fields, entries, and responses? This cannot be undone.";
     public bool IsArchiveNoticeVisible => Tracker.IsArchived && !IsTrackerSettingsVisible;
     public bool IsActiveNoticeVisible => !Tracker.IsArchived;
     public string EntryFormTitle => _isEditingEntry ? "Edit Entry" : "Add New Entry";
@@ -101,6 +111,18 @@ public sealed class TrackerDetailViewModel : ViewModelBase
             if (SetProperty(ref _isTrackerSettingsVisible, value))
             {
                 OnPropertyChanged(nameof(IsArchiveNoticeVisible));
+            }
+        }
+    }
+
+    public bool IsDeleteTrackerConfirmationVisible
+    {
+        get => _isDeleteTrackerConfirmationVisible;
+        private set
+        {
+            if (SetProperty(ref _isDeleteTrackerConfirmationVisible, value))
+            {
+                OnPropertyChanged(nameof(IsDeleteTrackerButtonVisible));
             }
         }
     }
@@ -328,7 +350,35 @@ public sealed class TrackerDetailViewModel : ViewModelBase
         TrackerIconDraft = Tracker.Icon;
         TrackerDescriptionDraft = Tracker.Description;
         SettingsErrorMessage = string.Empty;
+        IsDeleteTrackerConfirmationVisible = false;
         IsTrackerSettingsVisible = true;
+    }
+
+    private void CancelTrackerSettings()
+    {
+        IsDeleteTrackerConfirmationVisible = false;
+        IsTrackerSettingsVisible = false;
+    }
+
+    private void ConfirmDeleteTracker()
+    {
+        if (!IsDeleteTrackerConfirmationVisible)
+        {
+            return;
+        }
+
+        try
+        {
+            _store.DeleteTracker(Tracker);
+        }
+        catch (Exception exception)
+        {
+            SettingsErrorMessage = $"The tracker could not be deleted: {exception.Message}";
+            return;
+        }
+
+        IsDeleteTrackerConfirmationVisible = false;
+        _backAction();
     }
 
     private void SaveTrackerSettings()

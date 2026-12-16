@@ -6,21 +6,27 @@ namespace SmallSteps.Desktop.ViewModels;
 using System;
 using System.IO;
 using SmallSteps.Desktop;
+using SmallSteps.Desktop.Services;
 
 public sealed class SettingsViewModel : ViewModelBase
 {
     private readonly string _databasePath;
-    private AppPalette _selectedPalette = AppPalette.Pink;
+    private readonly DesktopPreferences _preferences;
+    private AppPalette _selectedPalette;
     private string _statusMessage = string.Empty;
 
-    public SettingsViewModel(string databasePath)
+    public SettingsViewModel(string databasePath, DesktopPreferences preferences)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
         {
             throw new ArgumentException("A database path is required.", nameof(databasePath));
         }
 
+        ArgumentNullException.ThrowIfNull(preferences);
+
         _databasePath = Path.GetFullPath(databasePath);
+        _preferences = preferences;
+        _selectedPalette = preferences.SelectedPalette;
 
         SelectBlueCommand = new RelayCommand(() => SelectPalette(AppPalette.Blue));
         SelectPinkCommand = new RelayCommand(() => SelectPalette(AppPalette.Pink));
@@ -43,6 +49,8 @@ public sealed class SettingsViewModel : ViewModelBase
     public string SelectedPaletteDescription => $"Selected: {SelectedPaletteLabel}";
     public string DatabasePath => _databasePath;
     public string ExpectedDataFolder => Path.GetDirectoryName(_databasePath) ?? string.Empty;
+    public string ThemeStorageDescription =>
+        $"Your theme choice is saved locally in {Path.GetFileName(_preferences.SettingsPath)}, beside the database.";
 
     public string StorageStatus =>
         "Trackers, fields, entries and responses are saved in this SQLite database. Export and folder relocation are planned for a later step.";
@@ -76,6 +84,17 @@ public sealed class SettingsViewModel : ViewModelBase
     private void ApplyTheme()
     {
         PaletteManager.SetPalette(SelectedPalette);
-        StatusMessage = $"{SelectedPaletteLabel} theme applied for this session.";
+
+        try
+        {
+            _preferences.SaveSelectedPalette(SelectedPalette);
+            StatusMessage = $"{SelectedPaletteLabel} theme applied and saved.";
+        }
+        catch (Exception exception) when (
+            exception is IOException
+                or UnauthorizedAccessException)
+        {
+            StatusMessage = $"Theme applied, but its preference could not be saved: {exception.Message}";
+        }
     }
 }

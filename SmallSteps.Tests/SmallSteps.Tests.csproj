@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\SmallSteps.Application\SmallSteps.Application.csproj" />
     <ProjectReference Include="..\SmallSteps.Infrastructure\SmallSteps.Infrastructure.csproj" />
+    <ProjectReference Include="..\SmallSteps.Desktop\SmallSteps.Desktop.csproj" />
   </ItemGroup>
 
 </Project>

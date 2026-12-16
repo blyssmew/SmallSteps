@@ -37,6 +37,11 @@ namespace SmallSteps.Tests.ApplicationTest.TestDoubles
             _trackers[tracker.Id] = tracker;
         }
 
+        public bool Remove(Guid trackerId)
+        {
+            return _trackers.Remove(trackerId);
+        }
+
         public Tracker? GetById(Guid id)
         {
             return _trackers.TryGetValue(id, out Tracker? tracker) ? tracker : null;

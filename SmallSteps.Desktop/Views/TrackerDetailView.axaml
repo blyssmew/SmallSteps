@@ -62,6 +62,26 @@ See the LICENSE file in the project root for full license details.
                         <Button Grid.Column="1" Classes="secondary smooth" Content="Cancel" Command="{Binding CancelTrackerSettingsCommand}" />
                         <Button Grid.Column="2" Classes="primary smooth" Content="Save" Command="{Binding SaveTrackerSettingsCommand}" />
                     </Grid>
+                    <Border Classes="inset-card">
+                        <StackPanel Classes="spacing-8">
+                            <TextBlock Classes="item-title" Text="Permanently delete" />
+                            <TextBlock
+                                Classes="caption wrapped"
+                                Text="Deleting this tracker also removes all of its fields and entry history." />
+                            <Button
+                                Classes="secondary smooth align-left"
+                                Content="Delete tracker permanently"
+                                Command="{Binding DeleteTrackerCommand}"
+                                IsVisible="{Binding IsDeleteTrackerButtonVisible}" />
+                            <StackPanel Classes="spacing-8" IsVisible="{Binding IsDeleteTrackerConfirmationVisible}">
+                                <TextBlock Classes="subtitle wrapped" Text="{Binding DeleteTrackerConfirmationText}" />
+                                <StackPanel Classes="row spacing-8" HorizontalAlignment="Right">
+                                    <Button Classes="secondary compact" Content="Cancel" Command="{Binding CancelDeleteTrackerCommand}" />
+                                    <Button Classes="primary compact" Content="Delete permanently" Command="{Binding ConfirmDeleteTrackerCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </Border>
 

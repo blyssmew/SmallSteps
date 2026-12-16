@@ -199,6 +199,59 @@ namespace SmallSteps.Infrastructure.Persistence
         }
 
         /// <summary>
+        /// Permanently deletes a tracker and all its fields, entries, and responses.
+        /// </summary>
+        public bool Remove(Guid trackerId)
+        {
+            using SqliteConnection connection = _connectionFactory.CreateConnection();
+            connection.Open();
+
+            using SqliteTransaction transaction = connection.BeginTransaction();
+
+            // Responses reference FieldDefinitions with ON DELETE RESTRICT.
+            // Remove responses first, then entries and fields, and finally the tracker.
+            ExecuteTrackerDelete(
+                connection,
+                transaction,
+                "DELETE FROM Responses WHERE TrackerId = $trackerId;",
+                trackerId);
+
+            ExecuteTrackerDelete(
+                connection,
+                transaction,
+                "DELETE FROM Entries WHERE TrackerId = $trackerId;",
+                trackerId);
+
+            ExecuteTrackerDelete(
+                connection,
+                transaction,
+                "DELETE FROM FieldDefinitions WHERE TrackerId = $trackerId;",
+                trackerId);
+
+            int affectedRows = ExecuteTrackerDelete(
+                connection,
+                transaction,
+                "DELETE FROM Trackers WHERE Id = $trackerId;",
+                trackerId);
+
+            transaction.Commit();
+            return affectedRows == 1;
+        }
+
+        private static int ExecuteTrackerDelete(
+            SqliteConnection connection,
+            SqliteTransaction transaction,
+            string commandText,
+            Guid trackerId)
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = commandText;
+            command.Parameters.AddWithValue("$trackerId", trackerId.ToString("D"));
+            return command.ExecuteNonQuery();
+        }
+
+        /// <summary>
         /// Retrieves a tracker and all its field definitions by identifier.
         /// </summary>
         public Tracker? GetById(Guid id)

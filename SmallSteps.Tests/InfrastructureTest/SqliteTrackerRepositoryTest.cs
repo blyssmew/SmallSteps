@@ -306,6 +306,56 @@ namespace SmallSteps.Tests.InfrastructureTest
                 field => field.Id == historicalField.Id);
         }
 
+        [Fact]
+        public void Remove_ShouldDeleteTrackerAndAllDependentData()
+        {
+            // Arrange
+            Tracker tracker = new("Tracker to delete");
+            FieldDefinition field = new("Notes", FieldType.Text, 0);
+            tracker.AddField(field);
+            _repository.Add(tracker);
+            InsertHistoricalResponse(tracker.Id, field);
+
+            // Act
+            bool removed = _repository.Remove(tracker.Id);
+
+            // Assert
+            Assert.True(removed);
+            Assert.Null(_repository.GetById(tracker.Id));
+            Assert.Empty(_repository.GetAll());
+
+            using SqliteConnection connection = _connectionFactory.CreateConnection();
+            connection.Open();
+
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText =
+                """
+                SELECT
+                    (SELECT COUNT(*) FROM Trackers WHERE Id = $trackerId),
+                    (SELECT COUNT(*) FROM FieldDefinitions WHERE TrackerId = $trackerId),
+                    (SELECT COUNT(*) FROM Entries WHERE TrackerId = $trackerId),
+                    (SELECT COUNT(*) FROM Responses WHERE TrackerId = $trackerId);
+                """;
+            command.Parameters.AddWithValue("$trackerId", tracker.Id.ToString("D"));
+
+            using SqliteDataReader reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.Equal(0L, reader.GetInt64(0));
+            Assert.Equal(0L, reader.GetInt64(1));
+            Assert.Equal(0L, reader.GetInt64(2));
+            Assert.Equal(0L, reader.GetInt64(3));
+        }
+
+        [Fact]
+        public void Remove_ShouldReturnFalseWhenTrackerDoesNotExist()
+        {
+            // Act
+            bool removed = _repository.Remove(Guid.NewGuid());
+
+            // Assert
+            Assert.False(removed);
+        }
+
         private void InsertHistoricalResponse(
             Guid trackerId,
             FieldDefinition field)

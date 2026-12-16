@@ -55,6 +55,7 @@ See the LICENSE file in the project root for full license details.
                         </StackPanel>
                         <Button Classes="primary smooth full-width" Content="Apply Theme" Command="{Binding ApplyThemeCommand}" />
                         <TextBlock Classes="caption" Text="{Binding StatusMessage}" />
+                        <TextBlock Classes="caption wrapped" Text="{Binding ThemeStorageDescription}" />
                     </StackPanel>
                 </Border>
 

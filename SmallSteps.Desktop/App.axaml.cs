@@ -23,6 +23,8 @@ public partial class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             DesktopServices services = DesktopServices.CreateDefault();
+            PaletteManager.SetPalette(this, services.Preferences.SelectedPalette);
+
             desktop.MainWindow = new MainWindow
             {
                 DataContext = new MainWindowViewModel(services)

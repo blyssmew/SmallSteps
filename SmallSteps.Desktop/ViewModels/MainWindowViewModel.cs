@@ -20,7 +20,7 @@ public sealed class MainWindowViewModel : ViewModelBase
 
         HomePage = new HomeViewModel(_store);
         TrackersPage = new TrackersViewModel(_store);
-        SettingsPage = new SettingsViewModel(services.DatabasePath);
+        SettingsPage = new SettingsViewModel(services.DatabasePath, services.Preferences);
 
         ShowHomeCommand = new RelayCommand(ShowHome);
         ShowTrackersCommand = new RelayCommand(ShowTrackers);

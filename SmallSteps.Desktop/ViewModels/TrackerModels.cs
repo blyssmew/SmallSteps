@@ -124,6 +124,14 @@ public sealed class TrackerStore
         RefreshTracker(tracker);
     }
 
+    public void DeleteTracker(TrackerItemViewModel tracker)
+    {
+        ArgumentNullException.ThrowIfNull(tracker);
+
+        _services.DeleteTracker.Execute(tracker.Id);
+        Trackers.Remove(tracker);
+    }
+
     public void AddEntry(
         TrackerItemViewModel tracker,
         DateTimeOffset date,

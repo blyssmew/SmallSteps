@@ -17,9 +17,11 @@ public sealed class DesktopServices
 {
     private DesktopServices(
         string databasePath,
+        DesktopPreferences preferences,
         CreateTrackerUseCase createTracker,
         GetAllTrackersUseCase getAllTrackers,
         UpdateTrackerDetailsUseCase updateTrackerDetails,
+        DeleteTrackerUseCase deleteTracker,
         ArchiveTrackerUseCase archiveTracker,
         RestoreTrackerUseCase restoreTracker,
         AddEntryUseCase addEntry,
@@ -28,9 +30,11 @@ public sealed class DesktopServices
         DeleteEntryUseCase deleteEntry)
     {
         DatabasePath = databasePath;
+        Preferences = preferences;
         CreateTracker = createTracker;
         GetAllTrackers = getAllTrackers;
         UpdateTrackerDetails = updateTrackerDetails;
+        DeleteTracker = deleteTracker;
         ArchiveTracker = archiveTracker;
         RestoreTracker = restoreTracker;
         AddEntry = addEntry;
@@ -40,10 +44,12 @@ public sealed class DesktopServices
     }
 
     public string DatabasePath { get; }
+    public DesktopPreferences Preferences { get; }
 
     public CreateTrackerUseCase CreateTracker { get; }
     public GetAllTrackersUseCase GetAllTrackers { get; }
     public UpdateTrackerDetailsUseCase UpdateTrackerDetails { get; }
+    public DeleteTrackerUseCase DeleteTracker { get; }
     public ArchiveTrackerUseCase ArchiveTracker { get; }
     public RestoreTrackerUseCase RestoreTracker { get; }
 
@@ -70,14 +76,19 @@ public sealed class DesktopServices
         SmallStepsDatabase database = new(connectionFactory);
         database.Initialize();
 
+        DesktopPreferences preferences = new(
+            Path.Combine(dataDirectory, "settings.json"));
+
         ITrackerRepository trackerRepository = new SqliteTrackerRepository(connectionFactory);
         IEntryRepository entryRepository = new SqliteEntryRepository(connectionFactory);
 
         return new DesktopServices(
             databasePath,
+            preferences,
             new CreateTrackerUseCase(trackerRepository),
             new GetAllTrackersUseCase(trackerRepository),
             new UpdateTrackerDetailsUseCase(trackerRepository),
+            new DeleteTrackerUseCase(trackerRepository),
             new ArchiveTrackerUseCase(trackerRepository),
             new RestoreTrackerUseCase(trackerRepository),
             new AddEntryUseCase(trackerRepository, entryRepository),

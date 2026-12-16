@@ -10,6 +10,7 @@ namespace SmallSteps.Application.Abstractions
     {
         void Add(Tracker tracker);
         void Update(Tracker tracker);
+        bool Remove(Guid trackerId);
 
         Tracker? GetById(Guid id);
 
