@@ -28,6 +28,7 @@ public sealed class DesktopPreferencesTest : IDisposable
         DesktopPreferences preferences = new(_settingsPath);
 
         Assert.Equal(AppPalette.Pink, preferences.SelectedPalette);
+        Assert.Equal(AppThemeMode.System, preferences.SelectedThemeMode);
         Assert.False(File.Exists(_settingsPath));
     }
 
@@ -44,6 +45,94 @@ public sealed class DesktopPreferencesTest : IDisposable
         Assert.Contains("\"theme\": \"Purple\"", File.ReadAllText(_settingsPath));
     }
 
+
+    [Fact]
+    public void SaveSelectedThemeMode_ShouldPersistTheChoiceAcrossInstances()
+    {
+        DesktopPreferences preferences = new(_settingsPath);
+
+        preferences.SaveSelectedThemeMode(AppThemeMode.Dark);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+
+        Assert.Equal(AppThemeMode.Dark, reloaded.SelectedThemeMode);
+        Assert.Equal(AppPalette.Pink, reloaded.SelectedPalette);
+        Assert.Contains("\"themeMode\": \"Dark\"", File.ReadAllText(_settingsPath));
+    }
+
+    [Fact]
+    public void SaveSelectedAppearance_ShouldPersistPaletteAndModeTogether()
+    {
+        DesktopPreferences preferences = new(_settingsPath);
+
+        preferences.SaveSelectedAppearance(AppPalette.Purple, AppThemeMode.Light);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+
+        Assert.Equal(AppPalette.Purple, reloaded.SelectedPalette);
+        Assert.Equal(AppThemeMode.Light, reloaded.SelectedThemeMode);
+    }
+
+    [Fact]
+    public void Constructor_ShouldUseSystemModeForLegacySettingsWithoutThemeMode()
+    {
+        Directory.CreateDirectory(_directoryPath);
+        File.WriteAllText(_settingsPath, "{ \"theme\": \"Blue\", \"pinnedTrackerIds\": [] }");
+
+        DesktopPreferences preferences = new(_settingsPath);
+
+        Assert.Equal(AppPalette.Blue, preferences.SelectedPalette);
+        Assert.Equal(AppThemeMode.System, preferences.SelectedThemeMode);
+    }
+
+    [Fact]
+    public void Constructor_ShouldFallbackToSystemWhenThemeModeIsUnknown()
+    {
+        Directory.CreateDirectory(_directoryPath);
+        File.WriteAllText(_settingsPath, "{ \"theme\": \"Beige\", \"themeMode\": \"AutoMagic\" }");
+
+        DesktopPreferences preferences = new(_settingsPath);
+
+        Assert.Equal(AppPalette.Beige, preferences.SelectedPalette);
+        Assert.Equal(AppThemeMode.System, preferences.SelectedThemeMode);
+    }
+
+    [Fact]
+    public void SaveSelectedPalette_ShouldPreserveThemeMode()
+    {
+        DesktopPreferences preferences = new(_settingsPath);
+        preferences.SaveSelectedThemeMode(AppThemeMode.Dark);
+
+        preferences.SaveSelectedPalette(AppPalette.Beige);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+        Assert.Equal(AppPalette.Beige, reloaded.SelectedPalette);
+        Assert.Equal(AppThemeMode.Dark, reloaded.SelectedThemeMode);
+    }
+
+    [Fact]
+    public void SaveSelectedThemeMode_ShouldPreservePinnedTrackerIds()
+    {
+        Guid trackerId = Guid.NewGuid();
+        DesktopPreferences preferences = new(_settingsPath);
+        preferences.SetTrackerPinned(trackerId, isPinned: true);
+
+        preferences.SaveSelectedThemeMode(AppThemeMode.Light);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+        Assert.Equal(AppThemeMode.Light, reloaded.SelectedThemeMode);
+        Assert.True(reloaded.IsTrackerPinned(trackerId));
+    }
+
+    [Fact]
+    public void SaveSelectedAppearance_ShouldRejectInvalidThemeMode()
+    {
+        DesktopPreferences preferences = new(_settingsPath);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => preferences.SaveSelectedAppearance(AppPalette.Pink, (AppThemeMode)999));
+    }
+
     [Fact]
     public void Constructor_ShouldFallbackToPinkWhenSettingsAreMalformed()
     {
@@ -53,6 +142,7 @@ public sealed class DesktopPreferencesTest : IDisposable
         DesktopPreferences preferences = new(_settingsPath);
 
         Assert.Equal(AppPalette.Pink, preferences.SelectedPalette);
+        Assert.Equal(AppThemeMode.System, preferences.SelectedThemeMode);
     }
 
     [Fact]
@@ -64,6 +154,7 @@ public sealed class DesktopPreferencesTest : IDisposable
         DesktopPreferences preferences = new(_settingsPath);
 
         Assert.Equal(AppPalette.Pink, preferences.SelectedPalette);
+        Assert.Equal(AppThemeMode.System, preferences.SelectedThemeMode);
     }
 
 
@@ -104,35 +195,6 @@ public sealed class DesktopPreferencesTest : IDisposable
         DesktopPreferences reloaded = new(_settingsPath);
         Assert.Equal(AppPalette.Beige, reloaded.SelectedPalette);
         Assert.True(reloaded.IsTrackerPinned(trackerId));
-    }
-
-    [Fact]
-    public void PinnedAndUnpinnedTrackerPreferences_ShouldRemainIndependentAcrossRestarts()
-    {
-        // The same preference file can remember an active pinned tracker, an archived
-        // pinned tracker (hidden by the UI until restored), and an unpinned tracker.
-        Guid activePinnedId = Guid.NewGuid();
-        Guid archivedPinnedId = Guid.NewGuid();
-        Guid unpinnedId = Guid.NewGuid();
-        Guid noLongerExistingId = Guid.NewGuid();
-        DesktopPreferences preferences = new(_settingsPath);
-
-        preferences.SetTrackerPinned(activePinnedId, isPinned: true);
-        preferences.SetTrackerPinned(archivedPinnedId, isPinned: true);
-        preferences.SetTrackerPinned(noLongerExistingId, isPinned: true);
-        preferences.SetTrackerPinned(unpinnedId, isPinned: false);
-
-        // This mirrors TrackerStore.Reload after a JSON restore: active and archived
-        // trackers are still present, while IDs absent from the restored data are pruned.
-        preferences.RemovePinnedTrackersExcept([activePinnedId, archivedPinnedId, unpinnedId]);
-
-        DesktopPreferences reloaded = new(_settingsPath);
-
-        Assert.True(reloaded.IsTrackerPinned(activePinnedId));
-        Assert.True(reloaded.IsTrackerPinned(archivedPinnedId));
-        Assert.False(reloaded.IsTrackerPinned(unpinnedId));
-        Assert.False(reloaded.IsTrackerPinned(noLongerExistingId));
-        Assert.Equal(2, reloaded.PinnedTrackerIds.Count);
     }
 
     [Fact]

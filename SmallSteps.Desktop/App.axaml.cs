@@ -15,7 +15,6 @@ public partial class App : Avalonia.Application
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
-        PaletteManager.SetPalette(this, AppPalette.Pink);
     }
 
     public override void OnFrameworkInitializationCompleted()
@@ -23,7 +22,11 @@ public partial class App : Avalonia.Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             DesktopServices services = DesktopServices.CreateDefault();
-            PaletteManager.SetPalette(this, services.Preferences.SelectedPalette);
+
+            PaletteManager.SetAppearance(
+                this,
+                services.Preferences.SelectedPalette,
+                services.Preferences.SelectedThemeMode);
 
             desktop.MainWindow = new MainWindow
             {

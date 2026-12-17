@@ -16,6 +16,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly SqliteDataTransferService _dataTransfer;
     private readonly TrackerStore _trackerStore;
     private AppPalette _selectedPalette;
+    private AppThemeMode _selectedThemeMode;
     private string _statusMessage = string.Empty;
     private bool _isImportConfirmationVisible;
 
@@ -37,11 +38,15 @@ public sealed class SettingsViewModel : ViewModelBase
         _databasePath = Path.GetFullPath(databasePath);
         _preferences = preferences;
         _selectedPalette = preferences.SelectedPalette;
+        _selectedThemeMode = preferences.SelectedThemeMode;
 
         SelectBlueCommand = new RelayCommand(() => SelectPalette(AppPalette.Blue));
         SelectPinkCommand = new RelayCommand(() => SelectPalette(AppPalette.Pink));
         SelectPurpleCommand = new RelayCommand(() => SelectPalette(AppPalette.Purple));
         SelectBeigeCommand = new RelayCommand(() => SelectPalette(AppPalette.Beige));
+        SelectSystemThemeModeCommand = new RelayCommand(() => SelectThemeMode(AppThemeMode.System));
+        SelectLightThemeModeCommand = new RelayCommand(() => SelectThemeMode(AppThemeMode.Light));
+        SelectDarkThemeModeCommand = new RelayCommand(() => SelectThemeMode(AppThemeMode.Dark));
         ApplyThemeCommand = new RelayCommand(ApplyTheme);
         RequestImportCommand = new RelayCommand(() => IsImportConfirmationVisible = true);
         CancelImportCommand = new RelayCommand(() => IsImportConfirmationVisible = false);
@@ -51,6 +56,9 @@ public sealed class SettingsViewModel : ViewModelBase
     public RelayCommand SelectPinkCommand { get; }
     public RelayCommand SelectPurpleCommand { get; }
     public RelayCommand SelectBeigeCommand { get; }
+    public RelayCommand SelectSystemThemeModeCommand { get; }
+    public RelayCommand SelectLightThemeModeCommand { get; }
+    public RelayCommand SelectDarkThemeModeCommand { get; }
     public RelayCommand ApplyThemeCommand { get; }
     public RelayCommand RequestImportCommand { get; }
     public RelayCommand CancelImportCommand { get; }
@@ -61,10 +69,20 @@ public sealed class SettingsViewModel : ViewModelBase
     public bool IsBeigeSelected => SelectedPalette == AppPalette.Beige;
     public string SelectedPaletteLabel => SelectedPalette.ToString();
     public string SelectedPaletteDescription => $"Selected: {SelectedPaletteLabel}";
+    public bool IsSystemThemeModeSelected => SelectedThemeMode == AppThemeMode.System;
+    public bool IsLightThemeModeSelected => SelectedThemeMode == AppThemeMode.Light;
+    public bool IsDarkThemeModeSelected => SelectedThemeMode == AppThemeMode.Dark;
+    public string SelectedThemeModeDescription => SelectedThemeMode switch
+    {
+        AppThemeMode.System => "Follows your device's light or dark appearance automatically.",
+        AppThemeMode.Light => "Always use the light appearance.",
+        AppThemeMode.Dark => "Always use the dark appearance.",
+        _ => "Follows your device's appearance."
+    };
     public string DatabasePath => _databasePath;
     public string ExpectedDataFolder => Path.GetDirectoryName(_databasePath) ?? string.Empty;
     public string ThemeStorageDescription =>
-        $"Your theme and pinned trackers are saved in {Path.GetFileName(_preferences.SettingsPath)}, beside the database.";
+        $"Your palette, appearance mode and pinned trackers are saved in {Path.GetFileName(_preferences.SettingsPath)}, beside the database.";
 
     public string StorageStatus =>
         "JSON is the complete restorable backup. CSV is a spreadsheet export only. Importing a JSON backup replaces all current trackers, fields, entries and responses.";
@@ -102,16 +120,34 @@ public sealed class SettingsViewModel : ViewModelBase
         }
     }
 
+    private AppThemeMode SelectedThemeMode
+    {
+        get => _selectedThemeMode;
+        set
+        {
+            if (SetProperty(ref _selectedThemeMode, value))
+            {
+                OnPropertyChanged(nameof(IsSystemThemeModeSelected));
+                OnPropertyChanged(nameof(IsLightThemeModeSelected));
+                OnPropertyChanged(nameof(IsDarkThemeModeSelected));
+                OnPropertyChanged(nameof(SelectedThemeModeDescription));
+                StatusMessage = string.Empty;
+            }
+        }
+    }
+
     private void SelectPalette(AppPalette palette) => SelectedPalette = palette;
+
+    private void SelectThemeMode(AppThemeMode themeMode) => SelectedThemeMode = themeMode;
 
     private void ApplyTheme()
     {
-        PaletteManager.SetPalette(SelectedPalette);
+        PaletteManager.SetAppearance(SelectedPalette, SelectedThemeMode);
 
         try
         {
-            _preferences.SaveSelectedPalette(SelectedPalette);
-            StatusMessage = $"{SelectedPaletteLabel} theme applied and saved.";
+            _preferences.SaveSelectedAppearance(SelectedPalette, SelectedThemeMode);
+            StatusMessage = $"{SelectedPaletteLabel} palette with {SelectedThemeMode.ToString().ToLowerInvariant()} appearance applied and saved.";
         }
         catch (Exception exception) when (
             exception is IOException

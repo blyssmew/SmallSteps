@@ -53,7 +53,28 @@ See the LICENSE file in the project root for full license details.
                             </StackPanel>
                             <TextBlock Classes="caption" Text="{Binding SelectedPaletteDescription}" />
                         </StackPanel>
-                        <Button Classes="primary smooth full-width" Content="Apply Theme" Command="{Binding ApplyThemeCommand}" />
+                        <StackPanel Classes="spacing-8">
+                            <TextBlock Classes="subtitle" Text="Appearance mode" />
+                            <StackPanel Classes="spacing-4">
+                                <RadioButton
+                                    Content="System (default)"
+                                    GroupName="AppearanceMode"
+                                    IsChecked="{Binding IsSystemThemeModeSelected, Mode=OneWay}"
+                                    Command="{Binding SelectSystemThemeModeCommand}" />
+                                <RadioButton
+                                    Content="Light"
+                                    GroupName="AppearanceMode"
+                                    IsChecked="{Binding IsLightThemeModeSelected, Mode=OneWay}"
+                                    Command="{Binding SelectLightThemeModeCommand}" />
+                                <RadioButton
+                                    Content="Dark"
+                                    GroupName="AppearanceMode"
+                                    IsChecked="{Binding IsDarkThemeModeSelected, Mode=OneWay}"
+                                    Command="{Binding SelectDarkThemeModeCommand}" />
+                            </StackPanel>
+                            <TextBlock Classes="caption wrapped" Text="{Binding SelectedThemeModeDescription}" />
+                        </StackPanel>
+                        <Button Classes="primary smooth full-width" Content="Apply Appearance" Command="{Binding ApplyThemeCommand}" />
                         <TextBlock Classes="caption" Text="{Binding StatusMessage}" />
                         <TextBlock Classes="caption wrapped" Text="{Binding ThemeStorageDescription}" />
                     </StackPanel>

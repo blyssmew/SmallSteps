@@ -30,6 +30,7 @@ public sealed class DesktopPreferences
         _settingsPath = Path.GetFullPath(settingsPath);
         SettingsDocument settings = LoadSettings();
         SelectedPalette = settings.Theme;
+        SelectedThemeMode = settings.ThemeMode;
         _pinnedTrackerIds = settings.PinnedTrackerIds;
     }
 
@@ -37,19 +38,38 @@ public sealed class DesktopPreferences
 
     public AppPalette SelectedPalette { get; private set; }
 
+    public AppThemeMode SelectedThemeMode { get; private set; }
+
     public IReadOnlyCollection<Guid> PinnedTrackerIds => _pinnedTrackerIds.ToArray();
 
     public bool IsTrackerPinned(Guid trackerId) => _pinnedTrackerIds.Contains(trackerId);
 
     public void SaveSelectedPalette(AppPalette palette)
     {
+        SaveSelectedAppearance(palette, SelectedThemeMode);
+    }
+
+    public void SaveSelectedThemeMode(AppThemeMode themeMode)
+    {
+        SaveSelectedAppearance(SelectedPalette, themeMode);
+    }
+
+    public void SaveSelectedAppearance(AppPalette palette, AppThemeMode themeMode)
+    {
         if (!Enum.IsDefined(palette))
         {
             throw new ArgumentOutOfRangeException(nameof(palette));
         }
 
-        AppPalette previous = SelectedPalette;
+        if (!Enum.IsDefined(themeMode))
+        {
+            throw new ArgumentOutOfRangeException(nameof(themeMode));
+        }
+
+        AppPalette previousPalette = SelectedPalette;
+        AppThemeMode previousThemeMode = SelectedThemeMode;
         SelectedPalette = palette;
+        SelectedThemeMode = themeMode;
 
         try
         {
@@ -57,7 +77,8 @@ public sealed class DesktopPreferences
         }
         catch
         {
-            SelectedPalette = previous;
+            SelectedPalette = previousPalette;
+            SelectedThemeMode = previousThemeMode;
             throw;
         }
     }
@@ -140,6 +161,7 @@ public sealed class DesktopPreferences
         SettingsDocument document = new()
         {
             Theme = SelectedPalette,
+            ThemeMode = SelectedThemeMode,
             PinnedTrackerIds = new HashSet<Guid>(_pinnedTrackerIds)
         };
 
@@ -207,6 +229,26 @@ public sealed class DesktopPreferences
                 }
             }
 
+            AppThemeMode themeMode = AppThemeMode.System;
+            if (root.TryGetProperty("themeMode", out JsonElement themeModeElement))
+            {
+                if (themeModeElement.ValueKind == JsonValueKind.String)
+                {
+                    string? themeModeName = themeModeElement.GetString();
+                    if (Enum.TryParse(themeModeName, ignoreCase: true, out AppThemeMode parsedMode)
+                        && Enum.IsDefined(parsedMode))
+                    {
+                        themeMode = parsedMode;
+                    }
+                }
+                else if (themeModeElement.ValueKind == JsonValueKind.Number
+                    && themeModeElement.TryGetInt32(out int numericThemeMode)
+                    && Enum.IsDefined(typeof(AppThemeMode), numericThemeMode))
+                {
+                    themeMode = (AppThemeMode)numericThemeMode;
+                }
+            }
+
             HashSet<Guid> pinnedIds = [];
             if (root.TryGetProperty("pinnedTrackerIds", out JsonElement pinnedElement)
                 && pinnedElement.ValueKind == JsonValueKind.Array)
@@ -225,6 +267,7 @@ public sealed class DesktopPreferences
             return new SettingsDocument
             {
                 Theme = palette,
+                ThemeMode = themeMode,
                 PinnedTrackerIds = pinnedIds
             };
         }
@@ -241,6 +284,7 @@ public sealed class DesktopPreferences
     private sealed class SettingsDocument
     {
         public AppPalette Theme { get; set; } = AppPalette.Pink;
+        public AppThemeMode ThemeMode { get; set; } = AppThemeMode.System;
         public HashSet<Guid> PinnedTrackerIds { get; set; } = [];
     }
 }
