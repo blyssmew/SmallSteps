@@ -107,6 +107,35 @@ public sealed class DesktopPreferencesTest : IDisposable
     }
 
     [Fact]
+    public void PinnedAndUnpinnedTrackerPreferences_ShouldRemainIndependentAcrossRestarts()
+    {
+        // The same preference file can remember an active pinned tracker, an archived
+        // pinned tracker (hidden by the UI until restored), and an unpinned tracker.
+        Guid activePinnedId = Guid.NewGuid();
+        Guid archivedPinnedId = Guid.NewGuid();
+        Guid unpinnedId = Guid.NewGuid();
+        Guid noLongerExistingId = Guid.NewGuid();
+        DesktopPreferences preferences = new(_settingsPath);
+
+        preferences.SetTrackerPinned(activePinnedId, isPinned: true);
+        preferences.SetTrackerPinned(archivedPinnedId, isPinned: true);
+        preferences.SetTrackerPinned(noLongerExistingId, isPinned: true);
+        preferences.SetTrackerPinned(unpinnedId, isPinned: false);
+
+        // This mirrors TrackerStore.Reload after a JSON restore: active and archived
+        // trackers are still present, while IDs absent from the restored data are pruned.
+        preferences.RemovePinnedTrackersExcept([activePinnedId, archivedPinnedId, unpinnedId]);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+
+        Assert.True(reloaded.IsTrackerPinned(activePinnedId));
+        Assert.True(reloaded.IsTrackerPinned(archivedPinnedId));
+        Assert.False(reloaded.IsTrackerPinned(unpinnedId));
+        Assert.False(reloaded.IsTrackerPinned(noLongerExistingId));
+        Assert.Equal(2, reloaded.PinnedTrackerIds.Count);
+    }
+
+    [Fact]
     public void RemovePinnedTrackersExcept_ShouldRemoveOnlyMissingTrackers()
     {
         Guid existingId = Guid.NewGuid();

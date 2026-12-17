@@ -95,8 +95,20 @@ public sealed class TrackersViewModel : ViewModelBase
     public bool IsCreateFormVisible
     {
         get => _isCreateFormVisible;
-        set => SetProperty(ref _isCreateFormVisible, value);
+        set
+        {
+            if (SetProperty(ref _isCreateFormVisible, value))
+            {
+                OnPropertyChanged(nameof(IsTrackerContentVisible));
+            }
+        }
     }
+
+    /// <summary>
+    /// The tracker grid and its empty state are hidden while the create form
+    /// occupies the page's scrollable content area.
+    /// </summary>
+    public bool IsTrackerContentVisible => !IsCreateFormVisible;
 
     public string TrackerNameDraft
     {

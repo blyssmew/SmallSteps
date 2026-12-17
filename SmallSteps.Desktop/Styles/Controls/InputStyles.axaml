@@ -24,6 +24,28 @@ See the LICENSE file in the project root for full license details.
         <Setter Property="BorderThickness" Value="2" />
     </Style>
 
+    <!-- Rounded, padded selectors to match the text inputs without feeling bulky. -->
+    <Style Selector="ComboBox.select-input">
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Background" Value="{DynamicResource InputBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="5" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="MinHeight" Value="34" />
+    </Style>
+    <Style Selector="ComboBox.select-input:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource HoverBrush}" />
+    </Style>
+    <Style Selector="ComboBox.select-input:focus">
+        <Setter Property="BorderBrush" Value="{DynamicResource FocusBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+    </Style>
+    <Style Selector="ComboBoxItem">
+        <Setter Property="Padding" Value="5" />
+    </Style>
+
     <Style Selector="TextBox.multiline-input">
         <Setter Property="Height" Value="70" />
         <Setter Property="AcceptsReturn" Value="True" />

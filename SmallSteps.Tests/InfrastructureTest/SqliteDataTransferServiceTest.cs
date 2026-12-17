@@ -6,6 +6,7 @@ namespace SmallSteps.Tests.InfrastructureTest;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using SmallSteps.Application.Abstractions;
@@ -132,6 +133,304 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
         AssertResponse(restoredEntry, optional.Id, expected: null);
     }
 
+
+    [Fact]
+    public void ImportJson_ShouldAcceptTheUserProvidedFormatVersionOneBackup()
+    {
+        // This fixture intentionally mirrors the JSON structure produced by the
+        // user's existing SmallSteps export, including escaped Unicode and UTC offset.
+        const string backupJson = """
+        {
+          "formatVersion": 1,
+          "exportedAtUtc": "2026-12-17T00:23:45.4835421\u002B00:00",
+          "trackers": [
+            {
+              "id": "56e73931-cfd6-49b6-a010-de6f135bb0d1",
+              "name": "Vocalisation",
+              "icon": "\u2728",
+              "description": "Vocal training",
+              "isArchived": false,
+              "fields": [
+                { "id": "e322a989-c8a3-4b33-993a-1f2b0dd20671", "name": "Did i practiced ?", "type": "Checkbox", "displayOrder": 0 },
+                { "id": "deb4cb53-dc71-4d9e-b86c-f29c0ce2f6b2", "name": "How long ?", "type": "Duration", "displayOrder": 1 },
+                { "id": "0e96ba07-5449-40ec-be61-d41253dd4e7d", "name": "What method ?", "type": "Text", "displayOrder": 2 },
+                { "id": "2cd08926-09cd-49d5-b68d-787aad06e981", "name": "Other notes.", "type": "Text", "displayOrder": 3 }
+              ],
+              "entries": [
+                {
+                  "id": "ddbe55a4-a4b5-4a5f-a759-f509296012b4",
+                  "dateUtc": "2026-12-16T23:31:03.4653879+00:00",
+                  "responses": [
+                    {
+                      "id": "57a5c670-c0cc-4479-9cf2-41ac6b112063",
+                      "fieldDefinitionId": "0e96ba07-5449-40ec-be61-d41253dd4e7d",
+                      "type": "Text",
+                      "hasValue": true,
+                      "booleanValue": null,
+                      "integerValue": null,
+                      "textValue": "Roaring"
+                    },
+                    {
+                      "id": "e8a0f8af-e421-4675-bc58-de8156e44930",
+                      "fieldDefinitionId": "2cd08926-09cd-49d5-b68d-787aad06e981",
+                      "type": "Text",
+                      "hasValue": true,
+                      "booleanValue": null,
+                      "integerValue": null,
+                      "textValue": "Felt nice"
+                    },
+                    {
+                      "id": "1e6fe863-5cbb-4002-bed6-1ee9b20dd647",
+                      "fieldDefinitionId": "deb4cb53-dc71-4d9e-b86c-f29c0ce2f6b2",
+                      "type": "Duration",
+                      "hasValue": true,
+                      "booleanValue": null,
+                      "integerValue": 15,
+                      "textValue": null
+                    },
+                    {
+                      "id": "1eeb69ea-8f9b-4878-832e-9742d70ad54e",
+                      "fieldDefinitionId": "e322a989-c8a3-4b33-993a-1f2b0dd20671",
+                      "type": "Checkbox",
+                      "hasValue": true,
+                      "booleanValue": true,
+                      "integerValue": null,
+                      "textValue": null
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        using MemoryStream source = new(Encoding.UTF8.GetBytes(backupJson));
+
+        // Act
+        _service.ImportJson(source);
+
+        // Assert
+        Tracker tracker = Assert.Single(_trackerRepository.GetAll());
+        Assert.Equal(Guid.Parse("56e73931-cfd6-49b6-a010-de6f135bb0d1"), tracker.Id);
+        Assert.Equal("Vocalisation", tracker.Name);
+        Assert.Equal("✨", tracker.Icon);
+        Assert.Equal("Vocal training", tracker.Description);
+        Assert.False(tracker.IsArchived);
+
+        Assert.Collection(
+            tracker.Fields.OrderBy(field => field.DisplayOrder),
+            field => Assert.Equal("Did i practiced ?", field.Name),
+            field => Assert.Equal("How long ?", field.Name),
+            field => Assert.Equal("What method ?", field.Name),
+            field => Assert.Equal("Other notes.", field.Name));
+
+        Entry entry = Assert.Single(_entryRepository.GetByTrackerId(tracker.Id));
+        Assert.Equal(Guid.Parse("ddbe55a4-a4b5-4a5f-a759-f509296012b4"), entry.Id);
+        Assert.Equal(
+            DateTimeOffset.Parse("2026-12-16T23:31:03.4653879+00:00", CultureInfo.InvariantCulture),
+            entry.Date);
+
+        AssertResponse(entry, Guid.Parse("e322a989-c8a3-4b33-993a-1f2b0dd20671"), expected: true);
+        AssertResponse(entry, Guid.Parse("deb4cb53-dc71-4d9e-b86c-f29c0ce2f6b2"), expected: 15);
+        AssertResponse(entry, Guid.Parse("0e96ba07-5449-40ec-be61-d41253dd4e7d"), expected: "Roaring");
+        AssertResponse(entry, Guid.Parse("2cd08926-09cd-49d5-b68d-787aad06e981"), expected: "Felt nice");
+    }
+
+    [Fact]
+    public void ExportJson_AndImportJson_ShouldPreserveMixedActiveArchivedAndEmptyTrackers()
+    {
+        // Arrange: one active tracker with several entries and all value states.
+        Tracker activeTracker = new(
+            "Vocalisation",
+            "✨",
+            "Sessions with Unicode: voix, progrès, ✓");
+
+        FieldDefinition practiced = new("Did I practice?", FieldType.Checkbox, 0);
+        FieldDefinition duration = new("Duration", FieldType.Duration, 1);
+        FieldDefinition method = new("Method", FieldType.Text, 2);
+        FieldDefinition notes = new("Notes", FieldType.Text, 3);
+        FieldDefinition optional = new("Optional note", FieldType.Text, 4);
+
+        activeTracker.AddField(practiced);
+        activeTracker.AddField(duration);
+        activeTracker.AddField(method);
+        activeTracker.AddField(notes);
+        activeTracker.AddField(optional);
+        _trackerRepository.Add(activeTracker);
+
+        AddEntryUseCase addEntry = new(_trackerRepository, _entryRepository);
+        DateTimeOffset earlierSameDay = new(2026, 12, 16, 18, 30, 0, TimeSpan.FromHours(-5));
+        DateTimeOffset laterSameDay = new(2026, 12, 16, 21, 15, 0, TimeSpan.FromHours(-5));
+
+        Entry earlierEntry = addEntry.Execute(
+            activeTracker.Id,
+            earlierSameDay,
+            new Dictionary<Guid, object>
+            {
+                [practiced.Id] = true,
+                [duration.Id] = 15,
+                [method.Id] = "Roaring",
+                [notes.Id] = "Felt nice ✓",
+                [optional.Id] = string.Empty
+            });
+
+        Entry laterEntry = addEntry.Execute(
+            activeTracker.Id,
+            laterSameDay,
+            new Dictionary<Guid, object>
+            {
+                [practiced.Id] = false,
+                [duration.Id] = 0,
+                [method.Id] = string.Empty
+                // Notes and Optional note are deliberately unanswered.
+            });
+
+        // An archived tracker retains history that was created before archiving.
+        Tracker archivedTracker = new("Archived tracker", "📦", "Historical data remains available.");
+        FieldDefinition archivedNotes = new("Previous notes", FieldType.Text, 0);
+        archivedTracker.AddField(archivedNotes);
+        _trackerRepository.Add(archivedTracker);
+
+        Entry archivedEntry = addEntry.Execute(
+            archivedTracker.Id,
+            new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero),
+            new Dictionary<Guid, object> { [archivedNotes.Id] = "Saved before archiving" });
+        archivedTracker.Archive();
+        _trackerRepository.Update(archivedTracker);
+
+        // Trackers without history are also valid export records.
+        Tracker emptyActiveTracker = new("Empty active tracker");
+        emptyActiveTracker.AddField(new FieldDefinition("Notes", FieldType.Text, 0));
+        _trackerRepository.Add(emptyActiveTracker);
+
+        Tracker emptyArchivedTracker = new("Empty archived tracker", "🗂️", "No entries yet.");
+        emptyArchivedTracker.Archive();
+        _trackerRepository.Add(emptyArchivedTracker);
+
+        using MemoryStream backup = new();
+
+        // Act: export, add a record that must disappear, then restore.
+        _service.ExportJson(backup);
+
+        Tracker extraTracker = new("Must be replaced by restore");
+        extraTracker.AddField(new FieldDefinition("Notes", FieldType.Text, 0));
+        _trackerRepository.Add(extraTracker);
+
+        backup.Position = 0;
+        _service.ImportJson(backup);
+
+        // Assert: active/archived state, empty trackers, field order, IDs and history survive.
+        IReadOnlyList<Tracker> restoredTrackers = _trackerRepository.GetAll();
+        Assert.Equal(4, restoredTrackers.Count);
+        Assert.DoesNotContain(restoredTrackers, tracker => tracker.Name == "Must be replaced by restore");
+
+        Tracker restoredActive = Assert.Single(restoredTrackers, tracker => tracker.Id == activeTracker.Id);
+        Assert.False(restoredActive.IsArchived);
+        Assert.Equal(activeTracker.Name, restoredActive.Name);
+        Assert.Equal(activeTracker.Icon, restoredActive.Icon);
+        Assert.Equal(activeTracker.Description, restoredActive.Description);
+        Assert.Equal(
+            activeTracker.Fields.Select(field => field.Id),
+            restoredActive.Fields.Select(field => field.Id));
+        Assert.Equal(
+            activeTracker.Fields.Select(field => field.DisplayOrder),
+            restoredActive.Fields.Select(field => field.DisplayOrder));
+
+        IReadOnlyList<Entry> restoredActiveEntries = _entryRepository.GetByTrackerId(activeTracker.Id);
+        Assert.Equal(2, restoredActiveEntries.Count);
+        Assert.Equal(laterEntry.Id, restoredActiveEntries[0].Id);
+        Assert.Equal(earlierEntry.Id, restoredActiveEntries[1].Id);
+        Assert.Equal(earlierSameDay.ToUniversalTime(), restoredActiveEntries[1].Date);
+        Assert.Equal(laterSameDay.ToUniversalTime(), restoredActiveEntries[0].Date);
+
+        Entry restoredEarlier = restoredActiveEntries[1];
+        AssertResponse(restoredEarlier, practiced.Id, expected: true);
+        AssertResponse(restoredEarlier, duration.Id, expected: 15);
+        AssertResponse(restoredEarlier, method.Id, expected: "Roaring");
+        AssertResponse(restoredEarlier, notes.Id, expected: "Felt nice ✓");
+        AssertResponse(restoredEarlier, optional.Id, expected: string.Empty);
+
+        Entry restoredLater = restoredActiveEntries[0];
+        AssertResponse(restoredLater, practiced.Id, expected: false);
+        AssertResponse(restoredLater, duration.Id, expected: 0);
+        AssertResponse(restoredLater, method.Id, expected: string.Empty);
+        AssertResponse(restoredLater, notes.Id, expected: null);
+        AssertResponse(restoredLater, optional.Id, expected: null);
+
+        Tracker restoredArchived = Assert.Single(restoredTrackers, tracker => tracker.Id == archivedTracker.Id);
+        Assert.True(restoredArchived.IsArchived);
+        Entry restoredArchivedEntry = Assert.Single(_entryRepository.GetByTrackerId(archivedTracker.Id));
+        Assert.Equal(archivedEntry.Id, restoredArchivedEntry.Id);
+        AssertResponse(restoredArchivedEntry, archivedNotes.Id, expected: "Saved before archiving");
+
+        Tracker restoredEmptyActive = Assert.Single(restoredTrackers, tracker => tracker.Id == emptyActiveTracker.Id);
+        Assert.False(restoredEmptyActive.IsArchived);
+        Assert.Empty(_entryRepository.GetByTrackerId(emptyActiveTracker.Id));
+
+        Tracker restoredEmptyArchived = Assert.Single(restoredTrackers, tracker => tracker.Id == emptyArchivedTracker.Id);
+        Assert.True(restoredEmptyArchived.IsArchived);
+        Assert.Empty(restoredEmptyArchived.Fields);
+        Assert.Empty(_entryRepository.GetByTrackerId(emptyArchivedTracker.Id));
+    }
+
+    [Fact]
+    public void ImportJson_WithResponseReferencingUnknownField_ShouldNotChangeExistingData()
+    {
+        // Arrange
+        Tracker existingTracker = new("Keep this tracker");
+        existingTracker.AddField(new FieldDefinition("Notes", FieldType.Text, 0));
+        _trackerRepository.Add(existingTracker);
+
+        Guid trackerId = Guid.NewGuid();
+        Guid fieldId = Guid.NewGuid();
+        Guid missingFieldId = Guid.NewGuid();
+        string invalidJson = $$"""
+        {
+          "formatVersion": 1,
+          "exportedAtUtc": "2026-12-17T00:00:00+00:00",
+          "trackers": [
+            {
+              "id": "{{trackerId:D}}",
+              "name": "Invalid tracker",
+              "icon": "✨",
+              "description": "Invalid field reference",
+              "isArchived": false,
+              "fields": [
+                { "id": "{{fieldId:D}}", "name": "Notes", "type": "Text", "displayOrder": 0 }
+              ],
+              "entries": [
+                {
+                  "id": "{{Guid.NewGuid():D}}",
+                  "dateUtc": "2026-12-16T00:00:00+00:00",
+                  "responses": [
+                    {
+                      "id": "{{Guid.NewGuid():D}}",
+                      "fieldDefinitionId": "{{missingFieldId:D}}",
+                      "type": "Text",
+                      "hasValue": true,
+                      "booleanValue": null,
+                      "integerValue": null,
+                      "textValue": "This must not import"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        using MemoryStream invalidBackup = new(Encoding.UTF8.GetBytes(invalidJson));
+
+        // Act / Assert: validation happens before the replacement transaction begins.
+        Assert.Throws<InvalidDataException>(() => _service.ImportJson(invalidBackup));
+        Tracker preservedTracker = Assert.Single(_trackerRepository.GetAll());
+        Assert.Equal(existingTracker.Id, preservedTracker.Id);
+        Assert.Equal("Keep this tracker", preservedTracker.Name);
+    }
+
+
     [Fact]
     public void ImportJson_WithUnsupportedFormatVersion_ShouldNotChangeExistingData()
     {
@@ -161,6 +460,17 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
         trackerWithoutEntries.AddField(new FieldDefinition("Notes", FieldType.Text, 0));
         _trackerRepository.Add(trackerWithoutEntries);
 
+        Tracker archivedTracker = new("Archived tracker", "📦", "CSV archived row");
+        FieldDefinition archivedNotes = new("Previous notes", FieldType.Text, 0);
+        archivedTracker.AddField(archivedNotes);
+        _trackerRepository.Add(archivedTracker);
+        new AddEntryUseCase(_trackerRepository, _entryRepository).Execute(
+            archivedTracker.Id,
+            new DateTimeOffset(2026, 12, 15, 10, 0, 0, TimeSpan.Zero),
+            new Dictionary<Guid, object> { [archivedNotes.Id] = "Archived history" });
+        archivedTracker.Archive();
+        _trackerRepository.Update(archivedTracker);
+
         new AddEntryUseCase(_trackerRepository, _entryRepository).Execute(
             tracker.Id,
             new DateTimeOffset(2026, 12, 16, 18, 0, 0, TimeSpan.Zero),
@@ -182,6 +492,10 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
         Assert.Contains($"Field:{notes.Id:D}:Notes (Text)", contents);
         Assert.Contains("'=Tracker name", contents);
         Assert.Contains("'=HYPERLINK", contents);
+        Assert.Contains("Archived tracker", contents);
+        Assert.Contains("CSV archived row", contents);
+        Assert.Contains("Archived history", contents);
+        Assert.Contains("\"true\"", contents);
     }
 
     private static void AssertResponse(Entry entry, Guid fieldId, object? expected)

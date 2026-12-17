@@ -9,7 +9,7 @@ See the LICENSE file in the project root for full license details.
     x:Class="SmallSteps.Desktop.Views.TrackersView"
     x:DataType="vm:TrackersViewModel">
 
-    <Grid Classes="page-layout" RowDefinitions="Auto,Auto,Auto,*">
+    <Grid Classes="page-layout" RowDefinitions="Auto,Auto,*">
         <StackPanel Grid.Row="0" Classes="spacing-4">
             <TextBlock Classes="page-title" Text="My Trackers" />
             <TextBlock Classes="subtitle" Text="Manage your personal milestones and progress." />
@@ -37,14 +37,22 @@ See the LICENSE file in the project root for full license details.
                 VerticalAlignment="Center" />
         </Grid>
 
-        <!-- Inline create form keeps the flow simple and avoids a separate modal window. -->
-        <Border Grid.Row="2" Classes="card" IsVisible="{Binding IsCreateFormVisible}">
-            <StackPanel Classes="spacing-12">
+        <!--
+            The page-level ScrollViewer owns scrolling for the complete create form.
+            The card and its field list expand naturally; they do not have nested scrolling.
+        -->
+        <ScrollViewer
+            Grid.Row="2"
+            Classes="page-scroll"
+            IsVisible="{Binding IsCreateFormVisible}">
+            <Border Classes="card">
+                <StackPanel Classes="spacing-12">
                 <TextBlock Classes="section-title" Text="Create a Tracker" />
                 <StackPanel Classes="spacing-4">
                     <TextBlock Classes="subtitle" Text="Start from a template" />
                     <ComboBox
-                        Classes="text-input"
+                        Classes="select-input"
+                        Padding="5"
                         ItemsSource="{Binding TemplateOptions}"
                         SelectedItem="{Binding SelectedTemplateName, Mode=TwoWay}" />
                     <TextBlock Classes="caption wrapped" Text="{Binding SelectedTemplateDescription}" />
@@ -70,23 +78,28 @@ See the LICENSE file in the project root for full license details.
                         <TextBlock Grid.Column="0" Classes="section-title" Text="Fields" />
                         <Button Grid.Column="1" Classes="secondary compact" Content="+ Add field" Command="{Binding AddFieldCommand}" />
                     </Grid>
-                    <ScrollViewer Classes="page-scroll" MaxHeight="240">
-                        <ItemsControl ItemsSource="{Binding FieldDrafts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:TrackerFieldDraftViewModel">
+                    <ItemsControl ItemsSource="{Binding FieldDrafts}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Classes="spacing-8" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TrackerFieldDraftViewModel">
                                     <Grid ColumnDefinitions="2*,*,Auto" Classes="column-gap-8">
                                         <TextBox Grid.Column="0" Classes="text-input" Text="{Binding Name, Mode=TwoWay}" PlaceholderText="Field name" />
                                         <ComboBox
                                             Grid.Column="1"
+                                            Classes="select-input"
+                                            Padding="5"
                                             ItemsSource="{Binding TypeOptions}"
                                             SelectedItem="{Binding SelectedType, Mode=TwoWay}"
                                             VerticalAlignment="Center" />
                                         <Button Grid.Column="2" Classes="hyperlink" Content="Remove" Command="{Binding RemoveCommand}" VerticalAlignment="Center" />
                                     </Grid>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <TextBlock Classes="caption" Text="A tracker needs a name and at least one named field." />
                 </StackPanel>
 
@@ -95,10 +108,11 @@ See the LICENSE file in the project root for full license details.
                     <Button Classes="secondary smooth" Content="Cancel" Command="{Binding CancelCreateCommand}" />
                     <Button Classes="primary smooth" Content="Create Tracker" Command="{Binding CreateTrackerCommand}" />
                 </StackPanel>
-            </StackPanel>
-        </Border>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
 
-        <Grid Grid.Row="3">
+        <Grid Grid.Row="2" IsVisible="{Binding IsTrackerContentVisible}">
             <ScrollViewer Classes="page-scroll tracker-grid-scroll" IsVisible="{Binding HasVisibleTrackers}">
                 <ItemsControl ItemsSource="{Binding VisibleTrackers}">
                     <ItemsControl.ItemsPanel>
