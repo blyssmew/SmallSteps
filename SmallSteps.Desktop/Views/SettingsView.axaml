@@ -66,8 +66,37 @@ See the LICENSE file in the project root for full license details.
                         <TextBlock Classes="subtitle wrapped" Text="SQLite database folder on this device:" />
                         <TextBox Classes="text-input" Text="{Binding ExpectedDataFolder}" IsReadOnly="True" />
                         <TextBlock Classes="caption wrapped" Text="{Binding StorageStatus}" />
-                        <Button Classes="primary smooth align-left" Content="📥  Export Data" IsEnabled="False" ToolTip.Tip="Available after desktop storage is connected." />
-                        <Button Classes="secondary smooth align-left" Content="Change Folder" IsEnabled="False" ToolTip.Tip="Available after desktop storage is connected." />
+                        <StackPanel Classes="spacing-8">
+                            <Button
+                                Classes="primary smooth align-left"
+                                Content="Export JSON backup"
+                                Click="ExportJson_Click" />
+                            <Button
+                                Classes="secondary smooth align-left"
+                                Content="Export CSV spreadsheet"
+                                Click="ExportCsv_Click" />
+                            <Button
+                                Classes="secondary smooth align-left"
+                                Content="Import JSON backup"
+                                Command="{Binding RequestImportCommand}" />
+                        </StackPanel>
+                        <Border Classes="inset-card" IsVisible="{Binding IsImportConfirmationVisible}">
+                            <StackPanel Classes="spacing-8">
+                                <TextBlock Classes="item-title" Text="Replace current data?" />
+                                <TextBlock Classes="caption wrapped" Text="{Binding ImportWarning}" />
+                                <StackPanel Classes="row spacing-8" HorizontalAlignment="Right">
+                                    <Button
+                                        Classes="secondary compact"
+                                        Content="Cancel"
+                                        Command="{Binding CancelImportCommand}" />
+                                    <Button
+                                        Classes="primary compact"
+                                        Content="Choose JSON backup..."
+                                        Click="ImportJson_Click" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Classes="caption wrapped" Text="{Binding StatusMessage}" />
                     </StackPanel>
                 </Border>
             </Grid>
@@ -83,7 +112,7 @@ See the LICENSE file in the project root for full license details.
                     </StackPanel>
                     <TextBlock
                         Classes="subtitle wrapped"
-                        Text="SmallSteps keeps your personal progress data in a local SQLite database on this device. Export and database-folder relocation will be added in a later update." />
+                        Text="SmallSteps keeps your personal progress data in a local SQLite database on this device. JSON backups can restore all tracker data; CSV exports are designed for spreadsheets." />
                 </StackPanel>
             </Border>
 

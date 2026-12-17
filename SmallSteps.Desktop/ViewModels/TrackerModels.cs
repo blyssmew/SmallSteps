@@ -8,6 +8,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using SmallSteps.Desktop.Services;
 using SmallSteps.Domain.Entries;
@@ -31,10 +32,12 @@ public sealed class TrackerStore
         _openTracker = openTracker ?? throw new ArgumentNullException(nameof(openTracker));
 
         Trackers = new ObservableCollection<TrackerItemViewModel>();
+        PinnedTrackers = new ObservableCollection<TrackerItemViewModel>();
         Reload();
     }
 
     public ObservableCollection<TrackerItemViewModel> Trackers { get; }
+    public ObservableCollection<TrackerItemViewModel> PinnedTrackers { get; }
 
     public void Reload()
     {
@@ -50,6 +53,7 @@ public sealed class TrackerStore
             if (existingItems.TryGetValue(tracker.Id, out TrackerItemViewModel? existingItem))
             {
                 existingItem.Update(tracker, history);
+                existingItem.SetPinned(_services.Preferences.IsTrackerPinned(tracker.Id));
                 refreshedItems.Add(existingItem);
             }
             else
@@ -58,7 +62,9 @@ public sealed class TrackerStore
                     tracker,
                     history,
                     _openTracker,
-                    RestoreTracker));
+                    RestoreTracker,
+                    TogglePin,
+                    _services.Preferences.IsTrackerPinned(tracker.Id)));
             }
         }
 
@@ -68,6 +74,21 @@ public sealed class TrackerStore
         {
             Trackers.Add(item);
         }
+
+        try
+        {
+            _services.Preferences.RemovePinnedTrackersExcept(refreshedItems.Select(item => item.Id));
+        }
+        catch (IOException)
+        {
+            // Stale IDs are ignored by the visible pinned list. A later settings write can prune them.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A read-only preferences file must not prevent tracker history from loading.
+        }
+
+        RefreshPinnedTrackers();
     }
 
     public TrackerItemViewModel CreateTracker(
@@ -83,7 +104,9 @@ public sealed class TrackerStore
             tracker,
             history,
             _openTracker,
-            RestoreTracker);
+            RestoreTracker,
+            TogglePin,
+            isPinned: false);
 
         int index = 0;
         while (index < Trackers.Count
@@ -93,6 +116,7 @@ public sealed class TrackerStore
         }
 
         Trackers.Insert(index, item);
+        RefreshPinnedTrackers();
         return item;
     }
 
@@ -128,8 +152,24 @@ public sealed class TrackerStore
     {
         ArgumentNullException.ThrowIfNull(tracker);
 
-        _services.DeleteTracker.Execute(tracker.Id);
+        Guid deletedTrackerId = tracker.Id;
+        _services.DeleteTracker.Execute(deletedTrackerId);
         Trackers.Remove(tracker);
+
+        try
+        {
+            _services.Preferences.SetTrackerPinned(deletedTrackerId, isPinned: false);
+        }
+        catch (IOException)
+        {
+            // The tracker is already deleted. A stale preference is hidden and pruned on a later reload.
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // A read-only preferences file must not make a successful database deletion look unsuccessful.
+        }
+
+        RefreshPinnedTrackers();
     }
 
     public void AddEntry(
@@ -175,12 +215,41 @@ public sealed class TrackerStore
         if (tracker is null)
         {
             Trackers.Remove(item);
+            RefreshPinnedTrackers();
             return;
         }
 
         IReadOnlyList<Entry> history = _services.GetTrackerHistory.Execute(tracker.Id);
         item.Update(tracker, history);
         SortTrackerItem(item);
+        RefreshPinnedTrackers();
+    }
+
+    private void TogglePin(TrackerItemViewModel tracker)
+    {
+        ArgumentNullException.ThrowIfNull(tracker);
+
+        if (tracker.IsArchived)
+        {
+            return;
+        }
+
+        bool nextState = !tracker.IsPinned;
+        _services.Preferences.SetTrackerPinned(tracker.Id, nextState);
+        tracker.SetPinned(nextState);
+        RefreshPinnedTrackers();
+    }
+
+    private void RefreshPinnedTrackers()
+    {
+        PinnedTrackers.Clear();
+
+        foreach (TrackerItemViewModel tracker in Trackers
+                     .Where(item => item.IsPinned && !item.IsArchived)
+                     .OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            PinnedTrackers.Add(tracker);
+        }
     }
 
     private void SortTrackerItem(TrackerItemViewModel item)
@@ -213,17 +282,23 @@ public sealed class TrackerItemViewModel : ViewModelBase
     private Tracker _model;
     private readonly Action<TrackerItemViewModel, bool> _openTracker;
     private readonly Action<TrackerItemViewModel> _restoreTracker;
+    private readonly Action<TrackerItemViewModel> _togglePin;
+    private bool _isPinned;
 
     public TrackerItemViewModel(
         Tracker model,
         IReadOnlyList<Entry> entries,
         Action<TrackerItemViewModel, bool> openTracker,
-        Action<TrackerItemViewModel> restoreTracker)
+        Action<TrackerItemViewModel> restoreTracker,
+        Action<TrackerItemViewModel> togglePin,
+        bool isPinned)
     {
         _model = model ?? throw new ArgumentNullException(nameof(model));
         ArgumentNullException.ThrowIfNull(entries);
         _openTracker = openTracker ?? throw new ArgumentNullException(nameof(openTracker));
         _restoreTracker = restoreTracker ?? throw new ArgumentNullException(nameof(restoreTracker));
+        _togglePin = togglePin ?? throw new ArgumentNullException(nameof(togglePin));
+        _isPinned = isPinned;
 
         Entries = new ObservableCollection<EntryItemViewModel>();
         Entries.CollectionChanged += OnEntriesChanged;
@@ -231,6 +306,7 @@ public sealed class TrackerItemViewModel : ViewModelBase
         OpenCommand = new RelayCommand(() => _openTracker(this, false));
         LogEntryCommand = new RelayCommand(() => _openTracker(this, true), () => CanLogEntry);
         RestoreCommand = new RelayCommand(() => _restoreTracker(this), () => IsArchived);
+        TogglePinCommand = new RelayCommand(() => _togglePin(this), () => CanPin);
 
         Update(model, entries);
     }
@@ -241,6 +317,9 @@ public sealed class TrackerItemViewModel : ViewModelBase
     public string Description => _model.Description;
     public bool IsArchived => _model.IsArchived;
     public bool CanLogEntry => !IsArchived;
+    public bool IsPinned => _isPinned;
+    public bool CanPin => !IsArchived;
+    public string PinButtonText => IsPinned ? "Unpin" : "Pin";
     public IReadOnlyList<FieldDefinition> Fields => _model.Fields;
 
     public ObservableCollection<EntryItemViewModel> Entries { get; }
@@ -248,6 +327,7 @@ public sealed class TrackerItemViewModel : ViewModelBase
     public RelayCommand OpenCommand { get; }
     public RelayCommand LogEntryCommand { get; }
     public RelayCommand RestoreCommand { get; }
+    public RelayCommand TogglePinCommand { get; }
 
     public string EntryCountLabel => Entries.Count == 1
         ? "1 entry"
@@ -272,6 +352,7 @@ public sealed class TrackerItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(IsArchived));
         OnPropertyChanged(nameof(CanLogEntry));
+        OnPropertyChanged(nameof(CanPin));
 
         if (fieldsChanged)
         {
@@ -280,6 +361,7 @@ public sealed class TrackerItemViewModel : ViewModelBase
 
         LogEntryCommand.NotifyCanExecuteChanged();
         RestoreCommand.NotifyCanExecuteChanged();
+        TogglePinCommand.NotifyCanExecuteChanged();
 
         Entries.Clear();
 
@@ -287,6 +369,18 @@ public sealed class TrackerItemViewModel : ViewModelBase
         {
             Entries.Add(new EntryItemViewModel(model, entry));
         }
+    }
+
+    public void SetPinned(bool isPinned)
+    {
+        if (_isPinned == isPinned)
+        {
+            return;
+        }
+
+        _isPinned = isPinned;
+        OnPropertyChanged(nameof(IsPinned));
+        OnPropertyChanged(nameof(PinButtonText));
     }
 
     private static bool HaveSameFields(

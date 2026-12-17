@@ -4,6 +4,8 @@
 namespace SmallSteps.Desktop.ViewModels;
 
 using System;
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using SmallSteps.Desktop.Services;
 
 public sealed class MainWindowViewModel : ViewModelBase
@@ -17,10 +19,11 @@ public sealed class MainWindowViewModel : ViewModelBase
         ArgumentNullException.ThrowIfNull(services);
 
         _store = new TrackerStore(services, OpenTracker);
+        _store.PinnedTrackers.CollectionChanged += OnPinnedTrackersChanged;
 
         HomePage = new HomeViewModel(_store);
         TrackersPage = new TrackersViewModel(_store);
-        SettingsPage = new SettingsViewModel(services.DatabasePath, services.Preferences);
+        SettingsPage = new SettingsViewModel(services.DatabasePath, services.Preferences, services.DataTransfer, _store);
 
         ShowHomeCommand = new RelayCommand(ShowHome);
         ShowTrackersCommand = new RelayCommand(ShowTrackers);
@@ -32,6 +35,8 @@ public sealed class MainWindowViewModel : ViewModelBase
     public HomeViewModel HomePage { get; }
     public TrackersViewModel TrackersPage { get; }
     public SettingsViewModel SettingsPage { get; }
+    public ObservableCollection<TrackerItemViewModel> PinnedTrackers => _store.PinnedTrackers;
+    public bool HasPinnedTrackers => PinnedTrackers.Count > 0;
 
     public RelayCommand ShowHomeCommand { get; }
     public RelayCommand ShowTrackersCommand { get; }
@@ -97,6 +102,11 @@ public sealed class MainWindowViewModel : ViewModelBase
         }
 
         NotifyNavigationChanged();
+    }
+
+    private void OnPinnedTrackersChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(HasPinnedTrackers));
     }
 
     private void NotifyNavigationChanged()

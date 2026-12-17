@@ -66,6 +66,62 @@ public sealed class DesktopPreferencesTest : IDisposable
         Assert.Equal(AppPalette.Pink, preferences.SelectedPalette);
     }
 
+
+    [Fact]
+    public void Constructor_ShouldReadLegacyNumericThemeValues()
+    {
+        Directory.CreateDirectory(_directoryPath);
+        File.WriteAllText(_settingsPath, "{ \"theme\": 3 }");
+
+        DesktopPreferences preferences = new(_settingsPath);
+
+        Assert.Equal(AppPalette.Purple, preferences.SelectedPalette);
+    }
+
+    [Fact]
+    public void SetTrackerPinned_ShouldPersistPinnedTrackerAcrossInstances()
+    {
+        Guid trackerId = Guid.NewGuid();
+        DesktopPreferences preferences = new(_settingsPath);
+
+        preferences.SetTrackerPinned(trackerId, isPinned: true);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+
+        Assert.True(reloaded.IsTrackerPinned(trackerId));
+        Assert.Contains(trackerId, reloaded.PinnedTrackerIds);
+    }
+
+    [Fact]
+    public void SavingTheme_ShouldPreservePinnedTrackerIds()
+    {
+        Guid trackerId = Guid.NewGuid();
+        DesktopPreferences preferences = new(_settingsPath);
+        preferences.SetTrackerPinned(trackerId, isPinned: true);
+
+        preferences.SaveSelectedPalette(AppPalette.Beige);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+        Assert.Equal(AppPalette.Beige, reloaded.SelectedPalette);
+        Assert.True(reloaded.IsTrackerPinned(trackerId));
+    }
+
+    [Fact]
+    public void RemovePinnedTrackersExcept_ShouldRemoveOnlyMissingTrackers()
+    {
+        Guid existingId = Guid.NewGuid();
+        Guid deletedId = Guid.NewGuid();
+        DesktopPreferences preferences = new(_settingsPath);
+        preferences.SetTrackerPinned(existingId, isPinned: true);
+        preferences.SetTrackerPinned(deletedId, isPinned: true);
+
+        preferences.RemovePinnedTrackersExcept([existingId]);
+
+        DesktopPreferences reloaded = new(_settingsPath);
+        Assert.True(reloaded.IsTrackerPinned(existingId));
+        Assert.False(reloaded.IsTrackerPinned(deletedId));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directoryPath))

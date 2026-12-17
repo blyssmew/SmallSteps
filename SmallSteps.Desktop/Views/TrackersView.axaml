@@ -41,6 +41,14 @@ See the LICENSE file in the project root for full license details.
         <Border Grid.Row="2" Classes="card" IsVisible="{Binding IsCreateFormVisible}">
             <StackPanel Classes="spacing-12">
                 <TextBlock Classes="section-title" Text="Create a Tracker" />
+                <StackPanel Classes="spacing-4">
+                    <TextBlock Classes="subtitle" Text="Start from a template" />
+                    <ComboBox
+                        Classes="text-input"
+                        ItemsSource="{Binding TemplateOptions}"
+                        SelectedItem="{Binding SelectedTemplateName, Mode=TwoWay}" />
+                    <TextBlock Classes="caption wrapped" Text="{Binding SelectedTemplateDescription}" />
+                </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" Classes="column-gap-12">
                     <StackPanel Grid.Column="0" Classes="spacing-4">
                         <TextBlock Classes="subtitle" Text="Tracker name" />
@@ -102,10 +110,19 @@ See the LICENSE file in the project root for full license details.
                         <DataTemplate x:DataType="vm:TrackerItemViewModel">
                             <Border Classes="card compact tracker-card">
                                 <Grid RowDefinitions="Auto,*,Auto">
-                                    <StackPanel Grid.Row="0" Classes="row spacing-8">
-                                        <TextBlock Classes="visual-icon tracker-icon" Text="{Binding Icon}" />
-                                        <TextBlock Classes="item-title wrapped" Text="{Binding Name}" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Classes="column-gap-8">
+                                        <StackPanel Grid.Column="0" Classes="row spacing-8">
+                                            <TextBlock Classes="visual-icon tracker-icon" Text="{Binding Icon}" />
+                                            <TextBlock Classes="item-title wrapped" Text="{Binding Name}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <Button
+                                            Grid.Column="1"
+                                            Classes="hyperlink"
+                                            Content="{Binding PinButtonText}"
+                                            Command="{Binding TogglePinCommand}"
+                                            IsVisible="{Binding CanPin}"
+                                            VerticalAlignment="Center" />
+                                    </Grid>
                                     <StackPanel Grid.Row="1" Classes="spacing-2" VerticalAlignment="Center">
                                         <TextBlock Classes="caption wrapped" Text="{Binding Description}" />
                                         <TextBlock Classes="caption" Text="{Binding EntryCountLabel}" />

@@ -9,6 +9,7 @@ using SmallSteps.Application.Abstractions;
 using SmallSteps.Application.Entries;
 using SmallSteps.Application.Trackers;
 using SmallSteps.Infrastructure.Persistence;
+using SmallSteps.Infrastructure.Transfer;
 
 /// <summary>
 /// Creates and owns the application's persistence and use-case services.
@@ -27,7 +28,8 @@ public sealed class DesktopServices
         AddEntryUseCase addEntry,
         GetTrackerHistoryUseCase getTrackerHistory,
         UpdateEntryUseCase updateEntry,
-        DeleteEntryUseCase deleteEntry)
+        DeleteEntryUseCase deleteEntry,
+        SqliteDataTransferService dataTransfer)
     {
         DatabasePath = databasePath;
         Preferences = preferences;
@@ -41,6 +43,7 @@ public sealed class DesktopServices
         GetTrackerHistory = getTrackerHistory;
         UpdateEntry = updateEntry;
         DeleteEntry = deleteEntry;
+        DataTransfer = dataTransfer;
     }
 
     public string DatabasePath { get; }
@@ -57,6 +60,7 @@ public sealed class DesktopServices
     public GetTrackerHistoryUseCase GetTrackerHistory { get; }
     public UpdateEntryUseCase UpdateEntry { get; }
     public DeleteEntryUseCase DeleteEntry { get; }
+    public SqliteDataTransferService DataTransfer { get; }
 
     public static DesktopServices CreateDefault()
     {
@@ -94,6 +98,7 @@ public sealed class DesktopServices
             new AddEntryUseCase(trackerRepository, entryRepository),
             new GetTrackerHistoryUseCase(trackerRepository, entryRepository),
             new UpdateEntryUseCase(trackerRepository, entryRepository),
-            new DeleteEntryUseCase(trackerRepository, entryRepository));
+            new DeleteEntryUseCase(trackerRepository, entryRepository),
+            new SqliteDataTransferService(connectionFactory, trackerRepository, entryRepository));
     }
 }

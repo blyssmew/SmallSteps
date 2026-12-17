@@ -4,6 +4,7 @@
 namespace SmallSteps.Desktop.ViewModels;
 
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
@@ -18,12 +19,16 @@ public sealed class TrackersViewModel : ViewModelBase
     private string _trackerNameDraft = string.Empty;
     private string _trackerIconDraft = "✨";
     private string _trackerDescriptionDraft = string.Empty;
+    private string _selectedTemplateName = TrackerTemplateCatalog.BlankTemplateName;
     private string _formErrorMessage = string.Empty;
 
     public TrackersViewModel(TrackerStore store)
     {
         _store = store ?? throw new ArgumentNullException(nameof(store));
 
+        TemplateOptions = TrackerTemplateCatalog.All
+            .Select(template => template.Name)
+            .ToArray();
         VisibleTrackers = new ObservableCollection<TrackerItemViewModel>();
         FieldDrafts = new ObservableCollection<TrackerFieldDraftViewModel>();
 
@@ -43,12 +48,13 @@ public sealed class TrackersViewModel : ViewModelBase
         CancelCreateCommand = new RelayCommand(CancelCreate);
         CreateTrackerCommand = new RelayCommand(CreateTracker, CanCreateTracker);
 
-        AddFieldDraft("Notes", "Text");
+        ResetCreateForm();
         Refresh();
     }
 
     public ObservableCollection<TrackerItemViewModel> VisibleTrackers { get; }
     public ObservableCollection<TrackerFieldDraftViewModel> FieldDrafts { get; }
+    public IReadOnlyList<string> TemplateOptions { get; }
 
     public string DataNotice => "Your trackers and entries are saved locally on this device.";
     public string ArchiveToggleText => ShowArchived ? "Show active" : "Show archived";
@@ -115,6 +121,23 @@ public sealed class TrackersViewModel : ViewModelBase
         get => _trackerDescriptionDraft;
         set => SetProperty(ref _trackerDescriptionDraft, value);
     }
+
+    public string SelectedTemplateName
+    {
+        get => _selectedTemplateName;
+        set
+        {
+            if (SetProperty(ref _selectedTemplateName, value))
+            {
+                ApplySelectedTemplate();
+                OnPropertyChanged(nameof(SelectedTemplateDescription));
+            }
+        }
+    }
+
+    public string SelectedTemplateDescription =>
+        $"{TrackerTemplateCatalog.GetByName(SelectedTemplateName).HelpText} "
+        + "Selecting another template replaces the current draft details and fields.";
 
     public string FormErrorMessage
     {
@@ -235,11 +258,25 @@ public sealed class TrackersViewModel : ViewModelBase
 
     private void ResetCreateForm()
     {
-        TrackerNameDraft = string.Empty;
-        TrackerIconDraft = "✨";
-        TrackerDescriptionDraft = string.Empty;
+        _selectedTemplateName = TrackerTemplateCatalog.BlankTemplateName;
+        OnPropertyChanged(nameof(SelectedTemplateName));
+        OnPropertyChanged(nameof(SelectedTemplateDescription));
+        ApplySelectedTemplate();
+    }
+
+    private void ApplySelectedTemplate()
+    {
+        TrackerTemplateDefinition template = TrackerTemplateCatalog.GetByName(SelectedTemplateName);
+
+        TrackerNameDraft = template.SuggestedTrackerName;
+        TrackerIconDraft = template.Icon;
+        TrackerDescriptionDraft = template.Description;
+
         FieldDrafts.Clear();
-        AddFieldDraft("Notes", "Text");
+        foreach ((string fieldName, FieldType type) in template.Fields)
+        {
+            AddFieldDraft(fieldName, type.ToString());
+        }
     }
 
     private void OnTrackersChanged(object? sender, NotifyCollectionChangedEventArgs e)

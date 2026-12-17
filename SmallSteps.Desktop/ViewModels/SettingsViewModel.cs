@@ -7,15 +7,23 @@ using System;
 using System.IO;
 using SmallSteps.Desktop;
 using SmallSteps.Desktop.Services;
+using SmallSteps.Infrastructure.Transfer;
 
 public sealed class SettingsViewModel : ViewModelBase
 {
     private readonly string _databasePath;
     private readonly DesktopPreferences _preferences;
+    private readonly SqliteDataTransferService _dataTransfer;
+    private readonly TrackerStore _trackerStore;
     private AppPalette _selectedPalette;
     private string _statusMessage = string.Empty;
+    private bool _isImportConfirmationVisible;
 
-    public SettingsViewModel(string databasePath, DesktopPreferences preferences)
+    public SettingsViewModel(
+        string databasePath,
+        DesktopPreferences preferences,
+        SqliteDataTransferService dataTransfer,
+        TrackerStore trackerStore)
     {
         if (string.IsNullOrWhiteSpace(databasePath))
         {
@@ -23,6 +31,8 @@ public sealed class SettingsViewModel : ViewModelBase
         }
 
         ArgumentNullException.ThrowIfNull(preferences);
+        _dataTransfer = dataTransfer ?? throw new ArgumentNullException(nameof(dataTransfer));
+        _trackerStore = trackerStore ?? throw new ArgumentNullException(nameof(trackerStore));
 
         _databasePath = Path.GetFullPath(databasePath);
         _preferences = preferences;
@@ -33,6 +43,8 @@ public sealed class SettingsViewModel : ViewModelBase
         SelectPurpleCommand = new RelayCommand(() => SelectPalette(AppPalette.Purple));
         SelectBeigeCommand = new RelayCommand(() => SelectPalette(AppPalette.Beige));
         ApplyThemeCommand = new RelayCommand(ApplyTheme);
+        RequestImportCommand = new RelayCommand(() => IsImportConfirmationVisible = true);
+        CancelImportCommand = new RelayCommand(() => IsImportConfirmationVisible = false);
     }
 
     public RelayCommand SelectBlueCommand { get; }
@@ -40,6 +52,8 @@ public sealed class SettingsViewModel : ViewModelBase
     public RelayCommand SelectPurpleCommand { get; }
     public RelayCommand SelectBeigeCommand { get; }
     public RelayCommand ApplyThemeCommand { get; }
+    public RelayCommand RequestImportCommand { get; }
+    public RelayCommand CancelImportCommand { get; }
 
     public bool IsBlueSelected => SelectedPalette == AppPalette.Blue;
     public bool IsPinkSelected => SelectedPalette == AppPalette.Pink;
@@ -50,10 +64,19 @@ public sealed class SettingsViewModel : ViewModelBase
     public string DatabasePath => _databasePath;
     public string ExpectedDataFolder => Path.GetDirectoryName(_databasePath) ?? string.Empty;
     public string ThemeStorageDescription =>
-        $"Your theme choice is saved locally in {Path.GetFileName(_preferences.SettingsPath)}, beside the database.";
+        $"Your theme and pinned trackers are saved in {Path.GetFileName(_preferences.SettingsPath)}, beside the database.";
 
     public string StorageStatus =>
-        "Trackers, fields, entries and responses are saved in this SQLite database. Export and folder relocation are planned for a later step.";
+        "JSON is the complete restorable backup. CSV is a spreadsheet export only. Importing a JSON backup replaces all current trackers, fields, entries and responses.";
+
+    public bool IsImportConfirmationVisible
+    {
+        get => _isImportConfirmationVisible;
+        private set => SetProperty(ref _isImportConfirmationVisible, value);
+    }
+
+    public string ImportWarning =>
+        "Restoring a JSON backup replaces every tracker, field, entry and response currently in this database. Export a backup first if you want to keep the current data.";
 
     public string StatusMessage
     {
@@ -97,4 +120,65 @@ public sealed class SettingsViewModel : ViewModelBase
             StatusMessage = $"Theme applied, but its preference could not be saved: {exception.Message}";
         }
     }
+
+    public void ExportJson(Stream destination)
+    {
+        try
+        {
+            _dataTransfer.ExportJson(destination);
+            StatusMessage = "JSON backup exported successfully.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"JSON export failed: {exception.Message}";
+        }
+    }
+
+    public void ExportCsv(Stream destination)
+    {
+        try
+        {
+            _dataTransfer.ExportCsv(destination);
+            StatusMessage = "CSV export created successfully.";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"CSV export failed: {exception.Message}";
+        }
+    }
+
+    public void ImportJson(Stream source)
+    {
+        if (!IsImportConfirmationVisible)
+        {
+            return;
+        }
+
+        try
+        {
+            _dataTransfer.ImportJson(source);
+            IsImportConfirmationVisible = false;
+
+            try
+            {
+                _trackerStore.Reload();
+                StatusMessage = "JSON backup restored successfully.";
+            }
+            catch (Exception exception)
+            {
+                StatusMessage = $"Backup restored, but the desktop lists could not refresh: {exception.Message}";
+            }
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"Import failed: {exception.Message}";
+        }
+    }
+
+    public void ReportFileDialogError(string operation, Exception exception)
+    {
+        ArgumentNullException.ThrowIfNull(exception);
+        StatusMessage = $"{operation} could not be completed: {exception.Message}";
+    }
+
 }
