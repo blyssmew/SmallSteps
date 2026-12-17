@@ -483,7 +483,6 @@ public sealed class EntryItemViewModel : ViewModelBase
                     FieldType.Checkbox => (bool)value ? "Yes" : "No",
                     FieldType.Duration => $"{value} min",
                     FieldType.Text => value.ToString() ?? string.Empty,
-                    _ => value.ToString() ?? string.Empty
                 };
 
                 if (definition.Type == FieldType.Text && string.IsNullOrWhiteSpace(displayValue))

@@ -77,5 +77,17 @@ namespace SmallSteps.Tests.ApplicationTest.Trackers
             Assert.Throws<ArgumentNullException>(() => _useCase.Execute("Daily habits", null!));
             Assert.Equal(0, _trackerRepository.Count);
         }
+        [Fact]
+        public void Execute_WithoutPresentationDetails_ShouldUseDefaultIconAndEmptyDescription()
+        {
+            Tracker tracker = _useCase.Execute(
+                "Simple tracker",
+                new[] { new FieldDefinition("Notes", FieldType.Text, 0) });
+
+            Assert.Equal("✨", tracker.Icon);
+            Assert.Equal(string.Empty, tracker.Description);
+            Assert.Single(tracker.Fields);
+        }
+
     }
 }

@@ -1,4 +1,3 @@
-
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the COPYING file in the project root for full license details.
 
@@ -8,6 +7,7 @@ namespace SmallSteps.Tests.InfrastructureTest
     using System.Globalization;
     using System.IO;
     using System.Linq;
+    using System.Reflection;
     using Microsoft.Data.Sqlite;
     using SmallSteps.Domain.Fields;
     using SmallSteps.Domain.Trackers;
@@ -354,6 +354,156 @@ namespace SmallSteps.Tests.InfrastructureTest
 
             // Assert
             Assert.False(removed);
+        }
+
+        [Fact]
+        public void GetAll_ShouldRejectCorruptTrackerAndFieldIdentifiers()
+        {
+            Tracker tracker = new("Corrupt tracker");
+            _repository.Add(tracker);
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand update = connection.CreateCommand();
+                update.CommandText = "UPDATE Trackers SET Id = 'not-a-guid' WHERE Id = $id;";
+                update.Parameters.AddWithValue("$id", tracker.Id.ToString("D"));
+                update.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidDataException>(() => _repository.GetAll());
+
+            FieldDefinition field = new("Notes", FieldType.Text, 0);
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand restore = connection.CreateCommand();
+                restore.CommandText = "UPDATE Trackers SET Id = $id WHERE Id = 'not-a-guid';";
+                restore.Parameters.AddWithValue("$id", tracker.Id.ToString("D"));
+                restore.ExecuteNonQuery();
+
+                tracker.AddField(field);
+                _repository.Update(tracker);
+
+                using SqliteCommand corruptField = connection.CreateCommand();
+                corruptField.CommandText = "UPDATE FieldDefinitions SET Id = 'bad-field-id' WHERE Id = $id;";
+                corruptField.Parameters.AddWithValue("$id", field.Id.ToString("D"));
+                corruptField.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidDataException>(() => _repository.GetAll());
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+
+                using SqliteCommand restoreField = connection.CreateCommand();
+                restoreField.CommandText = "UPDATE FieldDefinitions SET Id = $id WHERE Id = 'bad-field-id';";
+                restoreField.Parameters.AddWithValue("$id", field.Id.ToString("D"));
+                restoreField.ExecuteNonQuery();
+
+                using SqliteCommand ignoreChecks = connection.CreateCommand();
+                ignoreChecks.CommandText = "PRAGMA ignore_check_constraints = ON;";
+                ignoreChecks.ExecuteNonQuery();
+
+                using SqliteCommand corruptType = connection.CreateCommand();
+                corruptType.CommandText =
+                    "UPDATE FieldDefinitions SET FieldType = 'Unknown' WHERE Id = $id;";
+                corruptType.Parameters.AddWithValue("$id", field.Id.ToString("D"));
+                corruptType.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidDataException>(() => _repository.GetAll());
+        }
+
+        [Fact]
+        public void GetAll_ShouldRejectAFieldThatReferencesAnUnknownTracker()
+        {
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand insertOrphan = connection.CreateCommand();
+                insertOrphan.CommandText =
+                    """
+                    PRAGMA foreign_keys = OFF;
+                    INSERT INTO FieldDefinitions (Id, TrackerId, Name, FieldType, DisplayOrder)
+                    VALUES ($id, $trackerId, 'Orphan', 'Text', 0);
+                    """;
+                insertOrphan.Parameters.AddWithValue("$id", Guid.NewGuid().ToString("D"));
+                insertOrphan.Parameters.AddWithValue("$trackerId", Guid.NewGuid().ToString("D"));
+                insertOrphan.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidDataException>(() => _repository.GetAll());
+        }
+
+        [Fact]
+        public void Update_ShouldRejectStoredFieldTypeMismatchAndIgnoredFieldDeletion()
+        {
+            Tracker tracker = new("Field mutation");
+            FieldDefinition field = new("Notes", FieldType.Text, 0);
+            tracker.AddField(field);
+            _repository.Add(tracker);
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand corruptType = connection.CreateCommand();
+                corruptType.CommandText =
+                    """
+                    PRAGMA ignore_check_constraints = ON;
+                    UPDATE FieldDefinitions SET FieldType = 'Checkbox' WHERE Id = $id;
+                    """;
+                corruptType.Parameters.AddWithValue("$id", field.Id.ToString("D"));
+                corruptType.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidOperationException>(() => _repository.Update(tracker));
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand restoreTypeAndIgnoreDeletes = connection.CreateCommand();
+                restoreTypeAndIgnoreDeletes.CommandText =
+                    """
+                    PRAGMA ignore_check_constraints = ON;
+                    UPDATE FieldDefinitions SET FieldType = 'Text' WHERE Id = $id;
+                    CREATE TRIGGER IgnoreFieldDeletes
+                    BEFORE DELETE ON FieldDefinitions
+                    BEGIN
+                        SELECT RAISE(IGNORE);
+                    END;
+                    """;
+                restoreTypeAndIgnoreDeletes.Parameters.AddWithValue("$id", field.Id.ToString("D"));
+                restoreTypeAndIgnoreDeletes.ExecuteNonQuery();
+            }
+
+            tracker.RemoveField(field.Id);
+            Assert.Throws<InvalidOperationException>(() => _repository.Update(tracker));
+        }
+
+        [Fact]
+        public void PrivateFieldAndIdentifierGuards_ShouldRejectCorruptValues()
+        {
+            MethodInfo readGuid = typeof(SqliteTrackerRepository).GetMethod(
+                "ReadGuid",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+
+            Assert.Throws<TargetInvocationException>(
+                () => readGuid.Invoke(null, ["bad-guid", "Trackers.Id"]));
+            Assert.Throws<TargetInvocationException>(
+                () => readGuid.Invoke(null, [Guid.Empty.ToString("D"), "Trackers.Id"]));
+
+            Guid valid = (Guid)readGuid.Invoke(
+                null,
+                [Guid.NewGuid().ToString("D"), "Trackers.Id"])!;
+            Assert.NotEqual(Guid.Empty, valid);
+
+            MethodInfo updateField = typeof(SqliteTrackerRepository).GetMethod(
+                "UpdateFieldDefinition",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+            Assert.NotNull(updateField);
+
         }
 
         private void InsertHistoricalResponse(

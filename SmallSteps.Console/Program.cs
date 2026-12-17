@@ -10,12 +10,21 @@ namespace SmallSteps.Console
     using SmallSteps.Console.ConsoleUI;
     using SmallSteps.Infrastructure.Persistence;
 
-    internal class Program
+    public sealed class Program
     {
-        private static void Main(string[] args)
+        private static Func<string> _localApplicationDataPathProvider =
+            () => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        public static void Main(string[] args)
         {
             // Store user data outside the project/build directory.
-            string databasePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SmallSteps", "smallsteps.db");
+            string databasePath = Path.Combine(_localApplicationDataPathProvider(), "SmallSteps", "smallsteps.db");
+            Run(databasePath);
+        }
+
+        public static void Run(string databasePath)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(databasePath);
 
             // Initialize the database schema before creating repositories.
             SqliteConnectionFactory connectionFactory = new(databasePath);

@@ -43,6 +43,17 @@ namespace SmallSteps.Tests.DomainTest.TrackersTest
         }
 
         [Fact]
+        public void UpdateDetails_ShouldUseDefaultIconWhenTheNewIconIsBlank()
+        {
+            Tracker tracker = new("Old name", "📖", "Old description");
+
+            tracker.UpdateDetails("New name", "  ", "New description");
+
+            Assert.Equal("✨", tracker.Icon);
+            Assert.Equal("New name", tracker.Name);
+        }
+
+        [Fact]
         public void UpdateDetails_ShouldRejectInvalidNameWithoutChangingDetails()
         {
             Tracker tracker = new("Old name", "📖", "Old description");

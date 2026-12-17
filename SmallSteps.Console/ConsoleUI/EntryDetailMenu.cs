@@ -106,13 +106,17 @@ namespace SmallSteps.Console.ConsoleUI
                 return "Not answered";
             }
 
-            return value switch
+            if (value is bool checkbox)
             {
-                bool checkbox => checkbox ? "Yes" : "No",
-                int duration => $"{duration} minutes",
-                string text => text,
-                _ => value?.ToString() ?? "Unknown"
-            };
+                return checkbox ? "Yes" : "No";
+            }
+
+            if (value is int duration)
+            {
+                return $"{duration} minutes";
+            }
+
+            return value!.ToString()!;
         }
 
         private bool DeleteEntry(Entry entry, Tracker tracker)
@@ -161,11 +165,6 @@ namespace SmallSteps.Console.ConsoleUI
             Console.ReadLine();
         }
 
-        public static void ClearScreen()
-        {
-            Console.Clear();
-            Console.Write("\u001b[H\u001b[2J\u001b[3J");
-            Console.SetCursorPosition(0, 0);
-        }
+        public static void ClearScreen() => ConsoleScreen.Clear();
     }
 }

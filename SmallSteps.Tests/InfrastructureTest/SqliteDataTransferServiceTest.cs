@@ -1,3 +1,4 @@
+
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the LICENSE file in the project root for full license details.
 
@@ -9,6 +10,8 @@ using System.IO;
 using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Text.Json.Nodes;
+using System.Reflection;
 using SmallSteps.Application.Abstractions;
 using SmallSteps.Application.Entries;
 using SmallSteps.Domain.Entries;
@@ -43,6 +46,54 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
             _connectionFactory,
             _trackerRepository,
             _entryRepository);
+    }
+
+    [Fact]
+    public void PrivateFieldAndResponseValidation_ShouldCoverUnknownValues()
+    {
+        MethodInfo tryParseFieldType = typeof(SqliteDataTransferService).GetMethod(
+            "TryParseFieldType",
+            BindingFlags.NonPublic | BindingFlags.Static)!;
+        object?[] checkboxArguments = ["Checkbox", null];
+        Assert.True((bool)tryParseFieldType.Invoke(null, checkboxArguments)!);
+        Assert.Equal(FieldType.Checkbox, checkboxArguments[1]);
+        Assert.False((bool)tryParseFieldType.Invoke(null, ["Unknown", null])!);
+
+        MethodInfo hasValidResponseValue = typeof(SqliteDataTransferService).GetMethod(
+            "HasValidResponseValue",
+            BindingFlags.NonPublic | BindingFlags.Static)!;
+        Type responseBackupType = typeof(SqliteDataTransferService).GetNestedType(
+            "ResponseBackup",
+            BindingFlags.NonPublic)!;
+        object responseBackup = Activator.CreateInstance(responseBackupType)!;
+        responseBackupType.GetProperty("Type")!.SetValue(responseBackup, "Unknown");
+        responseBackupType.GetProperty("HasValue")!.SetValue(responseBackup, true);
+        Assert.False((bool)hasValidResponseValue.Invoke(null, [responseBackup])!);
+
+    }
+
+    [Fact]
+    public void Constructor_ShouldRejectNullDependencies()
+    {
+        Assert.Throws<ArgumentNullException>(() => new SqliteDataTransferService(
+            null!, _trackerRepository, _entryRepository));
+        Assert.Throws<ArgumentNullException>(() => new SqliteDataTransferService(
+            _connectionFactory, null!, _entryRepository));
+        Assert.Throws<ArgumentNullException>(() => new SqliteDataTransferService(
+            _connectionFactory, _trackerRepository, null!));
+    }
+
+    [Fact]
+    public void ExportMethods_ShouldRejectNullAndNonWritableDestinationStreams()
+    {
+        Assert.Throws<ArgumentNullException>(() => _service.ExportJson(null!));
+        Assert.Throws<ArgumentNullException>(() => _service.ExportCsv(null!));
+
+        using MemoryStream readOnlyJson = new(Array.Empty<byte>(), writable: false);
+        using MemoryStream readOnlyCsv = new(Array.Empty<byte>(), writable: false);
+
+        Assert.Throws<ArgumentException>(() => _service.ExportJson(readOnlyJson));
+        Assert.Throws<ArgumentException>(() => _service.ExportCsv(readOnlyCsv));
     }
 
     [Fact]
@@ -453,7 +504,15 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
         // Arrange
         Tracker tracker = new("=Tracker name", "🗣️", "CSV test");
         FieldDefinition notes = new("Notes", FieldType.Text, 0);
+        FieldDefinition plus = new("Plus", FieldType.Text, 1);
+        FieldDefinition minus = new("Minus", FieldType.Text, 2);
+        FieldDefinition at = new("At", FieldType.Text, 3);
+        FieldDefinition empty = new("Empty", FieldType.Text, 4);
         tracker.AddField(notes);
+        tracker.AddField(plus);
+        tracker.AddField(minus);
+        tracker.AddField(at);
+        tracker.AddField(empty);
         _trackerRepository.Add(tracker);
 
         Tracker trackerWithoutEntries = new("Empty tracker");
@@ -476,7 +535,11 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
             new DateTimeOffset(2026, 12, 16, 18, 0, 0, TimeSpan.Zero),
             new Dictionary<Guid, object>
             {
-                [notes.Id] = "=HYPERLINK(\"https://example.com\")"
+                [notes.Id] = "   =HYPERLINK(\"https://example.com\")",
+                [plus.Id] = "+formula",
+                [minus.Id] = "-formula",
+                [at.Id] = "@formula",
+                [empty.Id] = string.Empty
             });
 
         using MemoryStream csv = new();
@@ -491,11 +554,137 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
         Assert.Contains("\"Tracker\"", contents);
         Assert.Contains($"Field:{notes.Id:D}:Notes (Text)", contents);
         Assert.Contains("'=Tracker name", contents);
-        Assert.Contains("'=HYPERLINK", contents);
+        Assert.Contains("'   =HYPERLINK", contents);
+        Assert.Contains("\"'+formula\"", contents);
+        Assert.Contains("\"'-formula\"", contents);
+        Assert.Contains("\"'@formula\"", contents);
         Assert.Contains("Archived tracker", contents);
         Assert.Contains("CSV archived row", contents);
         Assert.Contains("Archived history", contents);
         Assert.Contains("\"true\"", contents);
+    }
+
+    [Fact]
+    public void ImportJson_ShouldRejectMalformedTrackerFieldEntryAndResponseValuesWithoutReplacingExistingData()
+    {
+        Tracker preserved = new("Preserved tracker");
+        FieldDefinition checkbox = new("Completed", FieldType.Checkbox, 0);
+        FieldDefinition duration = new("Duration", FieldType.Duration, 1);
+        FieldDefinition notes = new("Notes", FieldType.Text, 2);
+        preserved.AddField(checkbox);
+        preserved.AddField(duration);
+        preserved.AddField(notes);
+        _trackerRepository.Add(preserved);
+
+        new AddEntryUseCase(_trackerRepository, _entryRepository).Execute(
+            preserved.Id,
+            new DateTimeOffset(2026, 12, 16, 12, 0, 0, TimeSpan.Zero),
+            new Dictionary<Guid, object>
+            {
+                [checkbox.Id] = true,
+                [duration.Id] = 25,
+                [notes.Id] = "valid backup"
+            });
+
+        using MemoryStream validBackup = new();
+        _service.ExportJson(validBackup);
+        string json = Encoding.UTF8.GetString(validBackup.ToArray());
+
+        static JsonObject Tracker(JsonObject root) => root["trackers"]!.AsArray()[0]!.AsObject();
+        static JsonArray Fields(JsonObject root) => Tracker(root)["fields"]!.AsArray();
+        static JsonArray Entries(JsonObject root) => Tracker(root)["entries"]!.AsArray();
+        static JsonArray Responses(JsonObject root) => Entries(root)[0]!.AsObject()["responses"]!.AsArray();
+        static JsonObject Response(JsonObject root, int index) => Responses(root)[index]!.AsObject();
+        static JsonObject ResponseOfType(JsonObject root, string type) => Responses(root)
+            .Select(node => node!.AsObject())
+            .Single(response => response["type"]!.GetValue<string>() == type);
+
+        (string Name, Action<JsonObject> Mutate)[] invalidBackups =
+        [
+            ("null tracker collection", root => root["trackers"] = null),
+            ("null tracker", root => root["trackers"]!.AsArray()[0] = null),
+            ("empty tracker id", root => Tracker(root)["id"] = Guid.Empty.ToString("D")),
+            ("duplicate tracker id", root => root["trackers"]!.AsArray().Add(Tracker(root).DeepClone())),
+            ("blank tracker name", root => Tracker(root)["name"] = "  "),
+            ("null tracker icon", root => Tracker(root)["icon"] = null),
+            ("null tracker description", root => Tracker(root)["description"] = null),
+            ("null field collection", root => Tracker(root)["fields"] = null),
+            ("null entry collection", root => Tracker(root)["entries"] = null),
+            ("null field", root => Fields(root)[0] = null),
+            ("empty field id", root => Fields(root)[0]!["id"] = Guid.Empty.ToString("D")),
+            ("duplicate field id", root => Fields(root)[1]!["id"] = Fields(root)[0]!["id"]!.GetValue<string>()),
+            ("blank field name", root => Fields(root)[0]!["name"] = " "),
+            ("negative field order", root => Fields(root)[0]!["displayOrder"] = -1),
+            ("unknown field type", root => Fields(root)[0]!["type"] = "Unknown"),
+            ("noncanonical field type", root => Fields(root)[0]!["type"] = "checkbox"),
+            ("null entry", root => Entries(root)[0] = null),
+            ("empty entry id", root => Entries(root)[0]!["id"] = Guid.Empty.ToString("D")),
+            ("duplicate entry id", root => Entries(root).Add(Entries(root)[0]!.DeepClone())),
+            ("blank entry date", root => Entries(root)[0]!["dateUtc"] = " "),
+            ("invalid entry date", root => Entries(root)[0]!["dateUtc"] = "not-a-date"),
+            ("null response collection", root => Entries(root)[0]!["responses"] = null),
+            ("null response", root => Responses(root)[0] = null),
+            ("empty response id", root => Response(root, 0)["id"] = Guid.Empty.ToString("D")),
+            ("duplicate response id", root => Responses(root).Add(Response(root, 0).DeepClone())),
+            ("duplicate response field", root =>
+            {
+                JsonObject duplicate = (JsonObject)Response(root, 0).DeepClone();
+                duplicate["id"] = Guid.NewGuid().ToString("D");
+                Responses(root).Add(duplicate);
+            }),
+            ("unknown response field", root => Response(root, 0)["fieldDefinitionId"] = Guid.NewGuid().ToString("D")),
+            ("unknown response type", root => Response(root, 0)["type"] = "Unknown"),
+            ("noncanonical response type", root => Response(root, 0)["type"] = "checkbox"),
+            ("mismatched response type", root => ResponseOfType(root, "Checkbox")["type"] = "Duration"),
+            ("false hasValue with data", root => Response(root, 0)["hasValue"] = false),
+            ("missing checkbox value", root => ResponseOfType(root, "Checkbox")["booleanValue"] = null),
+            ("checkbox with another scalar", root => ResponseOfType(root, "Checkbox")["integerValue"] = 10),
+            ("negative duration", root => ResponseOfType(root, "Duration")["integerValue"] = -1),
+            ("duration with boolean scalar", root => ResponseOfType(root, "Duration")["booleanValue"] = true),
+            ("missing text scalar", root => ResponseOfType(root, "Text")["textValue"] = null),
+            ("text with boolean scalar", root => ResponseOfType(root, "Text")["booleanValue"] = true)
+        ];
+
+        foreach ((string name, Action<JsonObject> mutate) in invalidBackups)
+        {
+            JsonObject root = JsonNode.Parse(json)!.AsObject();
+            mutate(root);
+            using MemoryStream invalid = new(Encoding.UTF8.GetBytes(root.ToJsonString()));
+
+            Exception? exception = Record.Exception(() => _service.ImportJson(invalid));
+            Assert.True(
+                exception is InvalidDataException,
+                $"Case '{name}' should throw {nameof(InvalidDataException)}, but threw {exception?.GetType().Name ?? "no exception"}.");
+            Assert.False(string.IsNullOrWhiteSpace(exception!.Message), $"Case '{name}' should report why the backup is invalid.");
+            Assert.Contains(_trackerRepository.GetAll(), tracker => tracker.Id == preserved.Id);
+            Assert.Equal(1, _entryRepository.GetByTrackerId(preserved.Id).Count);
+        }
+    }
+
+    [Fact]
+    public void ImportJson_ShouldAllowAnEmptyBackupAndRejectNullOrUnreadableStreams()
+    {
+        Assert.Throws<ArgumentNullException>(() => _service.ImportJson(null!));
+        Assert.Throws<ArgumentNullException>(() => _service.ExportJson(null!));
+        Assert.Throws<ArgumentNullException>(() => _service.ExportCsv(null!));
+
+        using MemoryStream unreadable = new(new byte[] { 1, 2, 3 }, writable: false);
+        unreadable.Dispose();
+        Assert.Throws<ArgumentException>(() => _service.ImportJson(unreadable));
+
+        using MemoryStream unwritableJson = new(new byte[] { 1, 2, 3 }, writable: false);
+        Assert.Throws<ArgumentException>(() => _service.ExportJson(unwritableJson));
+        using MemoryStream unwritableCsv = new(new byte[] { 1, 2, 3 }, writable: false);
+        Assert.Throws<ArgumentException>(() => _service.ExportCsv(unwritableCsv));
+
+        Tracker tracker = new("Will be removed");
+        _trackerRepository.Add(tracker);
+        using MemoryStream emptyBackup = new(Encoding.UTF8.GetBytes("{\"formatVersion\":1,\"trackers\":[]}"));
+        _service.ImportJson(emptyBackup);
+        Assert.Empty(_trackerRepository.GetAll());
+
+        using MemoryStream nullBackup = new(Encoding.UTF8.GetBytes("null"));
+        Assert.Throws<InvalidDataException>(() => _service.ImportJson(nullBackup));
     }
 
     private static void AssertResponse(Entry entry, Guid fieldId, object? expected)
@@ -516,6 +705,8 @@ public sealed class SqliteDataTransferServiceTest : IDisposable
 
     public void Dispose()
     {
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+
         if (Directory.Exists(_directoryPath))
         {
             Directory.Delete(_directoryPath, recursive: true);

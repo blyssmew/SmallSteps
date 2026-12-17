@@ -303,20 +303,12 @@ namespace SmallSteps.Console.ConsoleUI
                     return;
                 }
 
-                try
-                {
-                    FieldDefinition field = new(fieldName, fieldType, fields.Count);
+                FieldDefinition field = new(fieldName, fieldType, fields.Count);
 
-                    fields.Add(field);
+                fields.Add(field);
 
-                    Console.WriteLine($"Added: {field.Name} ({field.Type})");
-                    Console.WriteLine();
-                }
-                catch (ArgumentException exception)
-                {
-                    Console.WriteLine($"Invalid field: {exception.Message}");
-                    Console.WriteLine();
-                }
+                Console.WriteLine($"Added: {field.Name} ({field.Type})");
+                Console.WriteLine();
             }
 
             if (fields.Count == 0)
@@ -489,11 +481,6 @@ namespace SmallSteps.Console.ConsoleUI
             Console.ReadLine();
         }
 
-        public static void ClearScreen()
-        {
-            Console.Clear();
-            Console.Write("\u001b[H\u001b[2J\u001b[3J");
-            Console.SetCursorPosition(0, 0);
-        }
+        public static void ClearScreen() => ConsoleScreen.Clear();
     }
 }

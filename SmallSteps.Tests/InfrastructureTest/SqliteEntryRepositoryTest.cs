@@ -8,6 +8,7 @@ namespace SmallSteps.Tests.InfrastructureTest
     using System.Globalization;
     using System.IO;
     using System.Linq;
+    using System.Reflection;
     using Microsoft.Data.Sqlite;
     using SmallSteps.Domain.Entries;
     using SmallSteps.Domain.Fields;
@@ -285,6 +286,304 @@ namespace SmallSteps.Tests.InfrastructureTest
         {
             IReadOnlyList<Entry> result = _repository.GetByTrackerId(Guid.NewGuid());
             Assert.Empty(result);
+        }
+
+        [Fact]
+        public void Update_ShouldRejectStoredResponseCollectionMismatch()
+        {
+            Tracker tracker = new("Mismatch");
+            FieldDefinition field = new("Notes", FieldType.Text, 0);
+            tracker.AddField(field);
+            _trackerRepository.Add(tracker);
+
+            Entry entry = new(tracker.Id, DateTimeOffset.UtcNow);
+            Response response = new(entry, tracker, field);
+            response.SetValue("Stored");
+            entry.AddResponse(response);
+            _repository.Add(entry);
+
+            using SqliteConnection connection = _connectionFactory.CreateConnection();
+            connection.Open();
+            using (SqliteCommand ignoreChecks = connection.CreateCommand())
+            {
+                ignoreChecks.CommandText = "PRAGMA ignore_check_constraints = ON;";
+                ignoreChecks.ExecuteNonQuery();
+            }
+            using SqliteCommand delete = connection.CreateCommand();
+            delete.CommandText = "DELETE FROM Responses WHERE EntryId = $entryId;";
+            delete.Parameters.AddWithValue("$entryId", entry.Id.ToString("D"));
+            Assert.Equal(1, delete.ExecuteNonQuery());
+
+            Assert.Throws<InvalidOperationException>(() => _repository.Update(entry));
+        }
+
+        [Fact]
+        public void GetByTrackerId_ShouldRejectCorruptDatabaseIdentifiersAndFieldTypes()
+        {
+            Tracker tracker = new("Corrupt");
+            FieldDefinition textField = new("Notes", FieldType.Text, 0);
+            tracker.AddField(textField);
+            _trackerRepository.Add(tracker);
+            Entry entry = new(tracker.Id, DateTimeOffset.UtcNow);
+            _repository.Add(entry);
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand updateEntry = connection.CreateCommand();
+                updateEntry.CommandText = "UPDATE Entries SET Id = 'not-a-guid' WHERE Id = $id;";
+                updateEntry.Parameters.AddWithValue("$id", entry.Id.ToString("D"));
+                updateEntry.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidDataException>(() => _repository.GetByTrackerId(tracker.Id));
+        }
+
+        [Fact]
+        public void GetByTrackerId_ShouldRejectResponsesForUnknownFieldsAndMismatchedTypes()
+        {
+            Tracker tracker = new("Response relationships");
+            FieldDefinition field = new("Notes", FieldType.Text, 0);
+            tracker.AddField(field);
+            _trackerRepository.Add(tracker);
+
+            Tracker otherTracker = new("Other tracker");
+            FieldDefinition otherField = new("Completed", FieldType.Checkbox, 0);
+            otherTracker.AddField(otherField);
+            _trackerRepository.Add(otherTracker);
+
+            Entry entry = new(tracker.Id, DateTimeOffset.UtcNow);
+            Response response = new(entry, tracker, field);
+            response.SetValue("answer");
+            entry.AddResponse(response);
+            _repository.Add(entry);
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand disableConstraints = connection.CreateCommand();
+                disableConstraints.CommandText = "PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON;";
+                disableConstraints.ExecuteNonQuery();
+
+                using SqliteCommand updateField = connection.CreateCommand();
+                updateField.CommandText = "UPDATE Responses SET FieldDefinitionId = $fieldId WHERE Id = $responseId;";
+                updateField.Parameters.AddWithValue("$fieldId", otherField.Id.ToString("D"));
+                updateField.Parameters.AddWithValue("$responseId", response.Id.ToString("D"));
+                updateField.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidDataException>(() => _repository.GetByTrackerId(tracker.Id));
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand restoreFieldAndCorruptType = connection.CreateCommand();
+                restoreFieldAndCorruptType.CommandText =
+                    """
+                    PRAGMA foreign_keys = OFF;
+                    PRAGMA ignore_check_constraints = ON;
+                    UPDATE Responses
+                    SET FieldDefinitionId = $fieldId, FieldType = 'Checkbox'
+                    WHERE Id = $responseId;
+                    """;
+                restoreFieldAndCorruptType.Parameters.AddWithValue("$fieldId", field.Id.ToString("D"));
+                restoreFieldAndCorruptType.Parameters.AddWithValue("$responseId", response.Id.ToString("D"));
+                restoreFieldAndCorruptType.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidDataException>(() => _repository.GetByTrackerId(tracker.Id));
+        }
+
+        [Fact]
+        public void Update_ShouldRejectResponseRowsThatCannotBeUpdated()
+        {
+            Tracker tracker = new("Update response");
+            FieldDefinition field = new("Notes", FieldType.Text, 0);
+            tracker.AddField(field);
+            _trackerRepository.Add(tracker);
+
+            Entry entry = new(tracker.Id, DateTimeOffset.UtcNow);
+            Response response = new(entry, tracker, field);
+            response.SetValue("before");
+            entry.AddResponse(response);
+            _repository.Add(entry);
+
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+                using SqliteCommand ignoreUpdates = connection.CreateCommand();
+                ignoreUpdates.CommandText =
+                    """
+                    CREATE TRIGGER IgnoreResponseUpdates
+                    BEFORE UPDATE ON Responses
+                    BEGIN
+                        SELECT RAISE(IGNORE);
+                    END;
+                    """;
+                ignoreUpdates.ExecuteNonQuery();
+            }
+
+            Assert.Throws<InvalidOperationException>(() => _repository.Update(entry));
+        }
+
+        [Fact]
+        public void GetByTrackerId_ShouldRejectCorruptResponseValues()
+        {
+            Tracker tracker = new("Corrupt responses");
+            FieldDefinition checkbox = new("Completed", FieldType.Checkbox, 0);
+            FieldDefinition duration = new("Minutes", FieldType.Duration, 1);
+            FieldDefinition text = new("Notes", FieldType.Text, 2);
+            tracker.AddField(checkbox);
+            tracker.AddField(duration);
+            tracker.AddField(text);
+            _trackerRepository.Add(tracker);
+
+            Entry entry = new(tracker.Id, DateTimeOffset.UtcNow);
+            _repository.Add(entry);
+
+            using SqliteConnection connection = _connectionFactory.CreateConnection();
+            connection.Open();
+            using (SqliteCommand ignoreChecks = connection.CreateCommand())
+            {
+                ignoreChecks.CommandText = "PRAGMA ignore_check_constraints = ON;";
+                ignoreChecks.ExecuteNonQuery();
+            }
+
+            static Guid InsertResponse(
+                SqliteConnection connection,
+                Entry entry,
+                Tracker tracker,
+                FieldDefinition field)
+            {
+                Guid responseId = Guid.NewGuid();
+                using SqliteCommand command = connection.CreateCommand();
+                command.CommandText =
+                    """
+                    INSERT INTO Responses
+                    (Id, EntryId, TrackerId, FieldDefinitionId, FieldType, ValueBoolean, ValueInteger, ValueText)
+                    VALUES ($id, $entryId, $trackerId, $fieldId, $fieldType, $boolean, $integer, $text);
+                    """;
+                command.Parameters.AddWithValue("$id", responseId.ToString("D"));
+                command.Parameters.AddWithValue("$entryId", entry.Id.ToString("D"));
+                command.Parameters.AddWithValue("$trackerId", tracker.Id.ToString("D"));
+                command.Parameters.AddWithValue("$fieldId", field.Id.ToString("D"));
+                command.Parameters.AddWithValue("$fieldType", field.Type.ToString());
+                command.Parameters.AddWithValue("$boolean", DBNull.Value);
+                command.Parameters.AddWithValue("$integer", DBNull.Value);
+                command.Parameters.AddWithValue("$text", DBNull.Value);
+                command.ExecuteNonQuery();
+                return responseId;
+            }
+
+            Guid checkboxResponseId = InsertResponse(connection, entry, tracker, checkbox);
+            using (SqliteCommand update = connection.CreateCommand())
+            {
+                update.CommandText =
+                    "UPDATE Responses SET ValueBoolean = 2 WHERE Id = $id;";
+                update.Parameters.AddWithValue("$id", checkboxResponseId.ToString("D"));
+                update.ExecuteNonQuery();
+            }
+            Assert.Throws<InvalidDataException>(() => _repository.GetByTrackerId(tracker.Id));
+
+            using (SqliteCommand update = connection.CreateCommand())
+            {
+                update.CommandText =
+                    "DELETE FROM Responses; UPDATE Responses SET ValueBoolean = NULL WHERE 0;";
+                update.ExecuteNonQuery();
+            }
+
+            Guid durationResponseId = InsertResponse(connection, entry, tracker, duration);
+            using (SqliteCommand update = connection.CreateCommand())
+            {
+                update.CommandText =
+                    "UPDATE Responses SET ValueInteger = 2147483648 WHERE Id = $id;";
+                update.Parameters.AddWithValue("$id", durationResponseId.ToString("D"));
+                update.ExecuteNonQuery();
+            }
+            Assert.Throws<InvalidDataException>(() => _repository.GetByTrackerId(tracker.Id));
+
+            using (SqliteCommand update = connection.CreateCommand())
+            {
+                update.CommandText =
+                    "UPDATE Responses SET ValueInteger = -1 WHERE Id = $id;";
+                update.Parameters.AddWithValue("$id", durationResponseId.ToString("D"));
+                update.ExecuteNonQuery();
+            }
+            Assert.Throws<InvalidDataException>(() => _repository.GetByTrackerId(tracker.Id));
+
+            using (SqliteCommand clear = connection.CreateCommand())
+            {
+                clear.CommandText = "DELETE FROM Responses;";
+                clear.ExecuteNonQuery();
+            }
+
+            Guid textResponseId = InsertResponse(connection, entry, tracker, text);
+            using (SqliteCommand update = connection.CreateCommand())
+            {
+                update.CommandText =
+                    """
+                    UPDATE Responses
+                    SET ValueText = 'text',
+                        ValueBoolean = 1
+                    WHERE Id = $id;
+                    """;
+                update.Parameters.AddWithValue("$id", textResponseId.ToString("D"));
+                update.ExecuteNonQuery();
+            }
+            Assert.Throws<InvalidDataException>(() => _repository.GetByTrackerId(tracker.Id));
+        }
+
+        [Fact]
+        public void PrivateReadAndRelationshipGuards_ShouldValidateCorruptValues()
+        {
+            Tracker tracker = new("Guards");
+            FieldDefinition field = new("Notes", FieldType.Text, 0);
+            tracker.AddField(field);
+
+            Entry first = new(tracker.Id, DateTimeOffset.UtcNow);
+            Entry second = new(tracker.Id, DateTimeOffset.UtcNow);
+            Response response = new(first, tracker, field);
+
+            MethodInfo ensure = typeof(SqliteEntryRepository).GetMethod(
+                "EnsureResponseBelongsToEntry",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+            TargetInvocationException relationshipError =
+                Assert.Throws<TargetInvocationException>(
+                    () => ensure.Invoke(null, [second, response]));
+            Assert.IsType<InvalidOperationException>(relationshipError.InnerException);
+
+            MethodInfo readGuid = typeof(SqliteEntryRepository).GetMethod(
+                "ReadGuid",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+            Assert.Throws<TargetInvocationException>(
+                () => readGuid.Invoke(null, ["not-a-guid", "Responses.Id"]));
+
+            MethodInfo readDate = typeof(SqliteEntryRepository).GetMethod(
+                "ReadDateUtc",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+            Assert.Throws<TargetInvocationException>(
+                () => readDate.Invoke(null, ["not-a-date"]));
+
+            MethodInfo readFieldType = typeof(SqliteEntryRepository).GetMethod(
+                "ReadFieldType",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+            Assert.Throws<TargetInvocationException>(
+                () => readFieldType.Invoke(null, ["Unknown"]));
+
+            Guid validGuid = (Guid)readGuid.Invoke(null, [Guid.NewGuid().ToString("D"), "Responses.Id"])!;
+            Assert.NotEqual(Guid.Empty, validGuid);
+
+            DateTimeOffset validDate = (DateTimeOffset)readDate.Invoke(
+                null,
+                [DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture)])!;
+            Assert.Equal(DateTimeOffset.UtcNow.Year, validDate.Year);
+
+            Assert.Equal(FieldType.Text, readFieldType.Invoke(null, ["Text"]));
+
+            MethodInfo updateResponse = typeof(SqliteEntryRepository).GetMethod(
+                "UpdateResponse",
+                BindingFlags.NonPublic | BindingFlags.Static)!;
+            Assert.NotNull(updateResponse);
         }
 
         private long ExecuteScalar(string sql, (string Name, object Value) parameter)

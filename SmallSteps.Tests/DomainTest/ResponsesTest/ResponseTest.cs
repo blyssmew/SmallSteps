@@ -505,5 +505,50 @@ namespace SmallSteps.Tests.DomainTest.ResponsesTest
             Assert.Throws<ArgumentException>(() => Response.Rehydrate(Guid.NewGuid(), setup.Entry, setup.Tracker, setup.Field, "not a checkbox value"));
         }
 
+        [Fact]
+        public void Constructor_ShouldRejectUnsupportedFieldType()
+        {
+            var setup = CreateSetup(FieldType.Text);
+
+            typeof(FieldDefinition)
+                .GetField("_type", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(setup.Field, (FieldType)999);
+
+            ArgumentOutOfRangeException exception = Assert.Throws<ArgumentOutOfRangeException>(
+                () => new Response(setup.Entry, setup.Tracker, setup.Field));
+
+            Assert.Equal("fieldDefinition", exception.ParamName);
+            Assert.Contains("field type is not supported", exception.Message);
+        }
+
+        [Fact]
+        public void HasValue_ShouldRejectUnsupportedStoredValue()
+        {
+            Response response = CreateResponse(FieldType.Text);
+
+            typeof(Response)
+                .GetField("_value", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(response, new object());
+
+            InvalidOperationException exception =
+                Assert.Throws<InvalidOperationException>(() => response.HasValue);
+
+            Assert.Contains("unsupported value type", exception.Message);
+        }
+
+        [Fact]
+        public void Clear_ShouldRejectUnsupportedStoredValue()
+        {
+            Response response = CreateResponse(FieldType.Text);
+
+            typeof(Response)
+                .GetField("_value", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(response, new object());
+
+            InvalidOperationException exception =
+                Assert.Throws<InvalidOperationException>(() => response.Clear());
+
+            Assert.Contains("unsupported value type", exception.Message);
+        }
     }
 }

@@ -1,4 +1,3 @@
-
 // Copyright (C) 2026 blyssmew - Licensed under the GNU GPL v3.
 // See the COPYING file in the project root for full license details.
 
@@ -195,9 +194,9 @@ namespace SmallSteps.Tests.InfrastructureTest
                     insertCommand.ExecuteNonQuery();
                 }
 
-                using SqliteCommand versionCommand = connection.CreateCommand();
-                versionCommand.CommandText = "PRAGMA user_version = 1;";
-                versionCommand.ExecuteNonQuery();
+                using SqliteCommand legacyVersionCommand = connection.CreateCommand();
+                legacyVersionCommand.CommandText = "PRAGMA user_version = 1;";
+                legacyVersionCommand.ExecuteNonQuery();
             }
 
             _database.Initialize();
@@ -333,6 +332,276 @@ namespace SmallSteps.Tests.InfrastructureTest
             Assert.Throws<NotSupportedException>(() => _database.Initialize());
         }
 
+        [Fact]
+        public void Constructor_ShouldRejectNullConnectionFactory()
+        {
+            Assert.Throws<ArgumentNullException>(() => new SmallStepsDatabase(null!));
+        }
+
+        [Fact]
+        public void Initialize_ShouldRejectUnsupportedNegativeSchemaVersion()
+        {
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+
+                using SqliteCommand command = connection.CreateCommand();
+                command.CommandText = "PRAGMA user_version = -1;";
+                command.ExecuteNonQuery();
+            }
+
+            Assert.Throws<NotSupportedException>(() => _database.Initialize());
+
+            using SqliteConnection verificationConnection = OpenConnection();
+            using SqliteCommand verificationCommand = verificationConnection.CreateCommand();
+            verificationCommand.CommandText = "PRAGMA user_version;";
+
+            Assert.Equal(-1L, verificationCommand.ExecuteScalar());
+        }
+
+        [Fact]
+        public void Initialize_ShouldRollbackFailedVersionOneMigration()
+        {
+            // Mark an empty database as version one. The migration must fail because
+            // the legacy Trackers table is missing, and the transaction must roll back.
+            using (SqliteConnection connection = _connectionFactory.CreateConnection())
+            {
+                connection.Open();
+
+                using SqliteCommand command = connection.CreateCommand();
+                command.CommandText = "PRAGMA user_version = 1;";
+                command.ExecuteNonQuery();
+            }
+
+            Assert.Throws<SqliteException>(() => _database.Initialize());
+
+            using SqliteConnection verificationConnection = OpenConnection();
+            using SqliteCommand versionCommand = verificationConnection.CreateCommand();
+            versionCommand.CommandText = "PRAGMA user_version;";
+
+            Assert.Equal(1L, versionCommand.ExecuteScalar());
+
+            using SqliteCommand tableCommand = verificationConnection.CreateCommand();
+            tableCommand.CommandText =
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'Trackers';";
+
+            Assert.Equal(0L, tableCommand.ExecuteScalar());
+        }
+
+        [Fact]
+        public void Initialize_ShouldCreateExpectedIndexes()
+        {
+            _database.Initialize();
+
+            using SqliteConnection connection = OpenConnection();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText =
+                "SELECT name FROM sqlite_master WHERE type = 'index' AND name NOT LIKE 'sqlite_%';";
+
+            HashSet<string> actualIndexes = [];
+            using SqliteDataReader reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                actualIndexes.Add(reader.GetString(0));
+            }
+
+            HashSet<string> expectedIndexes =
+            [
+                "IX_FieldDefinitions_TrackerId_DisplayOrder",
+                "IX_Entries_TrackerId_DateUtc",
+                "IX_Responses_FieldDefinition"
+            ];
+
+            Assert.True(expectedIndexes.SetEquals(actualIndexes));
+        }
+
+        [Fact]
+        public void Schema_ShouldApplyTrackerDefaults()
+        {
+            _database.Initialize();
+
+            Guid trackerId = Guid.NewGuid();
+            InsertTracker(trackerId, "Default values tracker");
+
+            using SqliteConnection connection = OpenConnection();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "SELECT Icon, Description FROM Trackers WHERE Id = $id;";
+            command.Parameters.AddWithValue("$id", trackerId.ToString("D"));
+
+            using SqliteDataReader reader = command.ExecuteReader();
+            Assert.True(reader.Read());
+            Assert.Equal("✨", reader.GetString(0));
+            Assert.Equal(string.Empty, reader.GetString(1));
+            Assert.False(reader.Read());
+        }
+
+        [Fact]
+        public void Schema_ShouldRejectInvalidTrackerAndFieldDefinitionValues()
+        {
+            _database.Initialize();
+
+            Assert.Throws<SqliteException>(() => InsertTracker(Guid.NewGuid(), "   "));
+            Assert.Throws<SqliteException>(() => InsertTracker(Guid.NewGuid(), "Invalid archive", 2));
+
+            Guid trackerId = Guid.NewGuid();
+            InsertTracker(trackerId, "Valid tracker");
+
+            Assert.Throws<SqliteException>(() => InsertField(
+                trackerId,
+                Guid.NewGuid(),
+                "   ",
+                "Text",
+                0));
+
+            Assert.Throws<SqliteException>(() => InsertField(
+                trackerId,
+                Guid.NewGuid(),
+                "Unsupported type",
+                "Number",
+                0));
+
+            Assert.Throws<SqliteException>(() => InsertField(
+                trackerId,
+                Guid.NewGuid(),
+                "Negative order",
+                "Text",
+                -1));
+        }
+
+        [Fact]
+        public void Schema_ShouldRejectEntriesWithoutAnExistingTracker()
+        {
+            _database.Initialize();
+
+            Assert.Throws<SqliteException>(() => InsertEntry(
+                Guid.NewGuid(),
+                Guid.NewGuid(),
+                "2026-12-16T12:00:00.0000000+00:00"));
+        }
+
+        [Fact]
+        public void Schema_ShouldEnforceResponseTypesChecksAndUniqueness()
+        {
+            _database.Initialize();
+
+            Guid trackerId = Guid.NewGuid();
+            Guid checkboxFieldId = Guid.NewGuid();
+            Guid durationFieldId = Guid.NewGuid();
+            Guid textFieldId = Guid.NewGuid();
+            Guid entryId = Guid.NewGuid();
+
+            InsertTracker(trackerId, "Response constraints tracker");
+            InsertField(trackerId, checkboxFieldId, "Completed", "Checkbox", 0);
+            InsertField(trackerId, durationFieldId, "Duration", "Duration", 1);
+            InsertField(trackerId, textFieldId, "Notes", "Text", 2);
+            InsertEntry(entryId, trackerId, "2026-12-16T12:00:00.0000000+00:00");
+
+            // The scalar value must match the declared field type and its constraints.
+            Assert.Throws<SqliteException>(() => InsertResponse(
+                Guid.NewGuid(), entryId, trackerId, checkboxFieldId, "Checkbox", valueBoolean: 2));
+
+            Assert.Throws<SqliteException>(() => InsertResponse(
+                Guid.NewGuid(), entryId, trackerId, checkboxFieldId, "Checkbox", valueInteger: 5));
+
+            Assert.Throws<SqliteException>(() => InsertResponse(
+                Guid.NewGuid(), entryId, trackerId, checkboxFieldId, "Duration", valueInteger: 5));
+
+            Assert.Throws<SqliteException>(() => InsertResponse(
+                Guid.NewGuid(), entryId, trackerId, durationFieldId, "Duration", valueInteger: -1));
+
+            Assert.Throws<SqliteException>(() => InsertResponse(
+                Guid.NewGuid(), entryId, trackerId, textFieldId, "Unknown", valueText: "Invalid type"));
+
+            // A response may be unanswered (all value columns NULL), or contain a
+            // single value of the matching type.
+            Guid unansweredResponseId = Guid.NewGuid();
+            InsertResponse(unansweredResponseId, entryId, trackerId, textFieldId, "Text");
+
+            Guid checkboxResponseId = Guid.NewGuid();
+            Guid durationResponseId = Guid.NewGuid();
+            Guid textResponseId = Guid.NewGuid();
+
+            InsertResponse(checkboxResponseId, entryId, trackerId, checkboxFieldId, "Checkbox", valueBoolean: 1);
+            InsertResponse(durationResponseId, entryId, trackerId, durationFieldId, "Duration", valueInteger: 0);
+
+            // The unanswered text response above owns this entry/field pair, so a
+            // second response for that same pair must be rejected.
+            Assert.Throws<SqliteException>(() => InsertResponse(
+                textResponseId, entryId, trackerId, textFieldId, "Text", valueText: "Duplicate"));
+
+            using SqliteConnection connection = OpenConnection();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText =
+                "SELECT COUNT(*) FROM Responses WHERE EntryId = $entryId;";
+            command.Parameters.AddWithValue("$entryId", entryId.ToString("D"));
+
+            Assert.Equal(3L, command.ExecuteScalar());
+        }
+
+        [Fact]
+        public void Schema_ShouldRestrictDeletingReferencedFieldsAndCascadeEntryResponses()
+        {
+            _database.Initialize();
+
+            Guid trackerId = Guid.NewGuid();
+            Guid fieldId = Guid.NewGuid();
+            Guid entryId = Guid.NewGuid();
+            Guid responseId = Guid.NewGuid();
+
+            InsertTracker(trackerId, "Relationship tracker");
+            InsertField(trackerId, fieldId, "Notes", "Text", 0);
+            InsertEntry(entryId, trackerId, "2026-12-16T12:00:00.0000000+00:00");
+            InsertResponse(responseId, entryId, trackerId, fieldId, "Text", valueText: "Keep until entry deletion");
+
+            Assert.Throws<SqliteException>(() => ExecuteNonQuery(
+                "DELETE FROM FieldDefinitions WHERE Id = $id;",
+                ("$id", fieldId.ToString("D"))));
+
+            ExecuteNonQuery(
+                "DELETE FROM Entries WHERE Id = $id;",
+                ("$id", entryId.ToString("D")));
+
+            Assert.Equal(0L, ExecuteScalar(
+                "SELECT COUNT(*) FROM Responses WHERE Id = $id;",
+                ("$id", responseId.ToString("D"))));
+
+            // Once its response has been cascade-deleted with the entry, the field
+            // is no longer protected by the ON DELETE RESTRICT relationship.
+            Assert.Equal(1, ExecuteNonQuery(
+                "DELETE FROM FieldDefinitions WHERE Id = $id;",
+                ("$id", fieldId.ToString("D"))));
+        }
+
+        [Fact]
+        public void Initialize_ShouldCreateStrictTables()
+        {
+            _database.Initialize();
+
+            using SqliteConnection connection = OpenConnection();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "PRAGMA table_list;";
+
+            HashSet<string> expectedTables = ["Trackers", "FieldDefinitions", "Entries", "Responses"];
+            HashSet<string> actualStrictTables = [];
+
+            using SqliteDataReader reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                string schema = reader.GetString(0);
+                string name = reader.GetString(1);
+                long isStrict = reader.GetInt64(5);
+
+                if (schema == "main" && expectedTables.Contains(name) && isStrict == 1)
+                {
+                    actualStrictTables.Add(name);
+                }
+            }
+
+            Assert.True(expectedTables.SetEquals(actualStrictTables));
+        }
+
         private SqliteConnection OpenConnection()
         {
             SqliteConnection connection =
@@ -341,6 +610,88 @@ namespace SmallSteps.Tests.InfrastructureTest
             connection.Open();
 
             return connection;
+        }
+
+        private void InsertTracker(Guid trackerId, string name, long isArchived = 0)
+        {
+            ExecuteNonQuery(
+                "INSERT INTO Trackers (Id, Name, IsArchived) VALUES ($id, $name, $isArchived);",
+                ("$id", trackerId.ToString("D")),
+                ("$name", name),
+                ("$isArchived", isArchived));
+        }
+
+        private void InsertField(Guid trackerId, Guid fieldId, string name, string fieldType, int displayOrder)
+        {
+            ExecuteNonQuery(
+                "INSERT INTO FieldDefinitions (Id, TrackerId, Name, FieldType, DisplayOrder) " +
+                "VALUES ($id, $trackerId, $name, $fieldType, $displayOrder);",
+                ("$id", fieldId.ToString("D")),
+                ("$trackerId", trackerId.ToString("D")),
+                ("$name", name),
+                ("$fieldType", fieldType),
+                ("$displayOrder", displayOrder));
+        }
+
+        private void InsertEntry(Guid entryId, Guid trackerId, string dateUtc)
+        {
+            ExecuteNonQuery(
+                "INSERT INTO Entries (Id, TrackerId, DateUtc) VALUES ($id, $trackerId, $dateUtc);",
+                ("$id", entryId.ToString("D")),
+                ("$trackerId", trackerId.ToString("D")),
+                ("$dateUtc", dateUtc));
+        }
+
+        private void InsertResponse(
+            Guid responseId,
+            Guid entryId,
+            Guid trackerId,
+            Guid fieldId,
+            string fieldType,
+            object? valueBoolean = null,
+            object? valueInteger = null,
+            object? valueText = null)
+        {
+            ExecuteNonQuery(
+                "INSERT INTO Responses " +
+                "(Id, EntryId, TrackerId, FieldDefinitionId, FieldType, ValueBoolean, ValueInteger, ValueText) " +
+                "VALUES ($id, $entryId, $trackerId, $fieldId, $fieldType, $valueBoolean, $valueInteger, $valueText);",
+                ("$id", responseId.ToString("D")),
+                ("$entryId", entryId.ToString("D")),
+                ("$trackerId", trackerId.ToString("D")),
+                ("$fieldId", fieldId.ToString("D")),
+                ("$fieldType", fieldType),
+                ("$valueBoolean", valueBoolean ?? DBNull.Value),
+                ("$valueInteger", valueInteger ?? DBNull.Value),
+                ("$valueText", valueText ?? DBNull.Value));
+        }
+
+        private int ExecuteNonQuery(string commandText, params (string Name, object Value)[] parameters)
+        {
+            using SqliteConnection connection = OpenConnection();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = commandText;
+
+            foreach ((string name, object value) in parameters)
+            {
+                command.Parameters.AddWithValue(name, value);
+            }
+
+            return command.ExecuteNonQuery();
+        }
+
+        private object? ExecuteScalar(string commandText, params (string Name, object Value)[] parameters)
+        {
+            using SqliteConnection connection = OpenConnection();
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = commandText;
+
+            foreach ((string name, object value) in parameters)
+            {
+                command.Parameters.AddWithValue(name, value);
+            }
+
+            return command.ExecuteScalar();
         }
 
         public void Dispose()
@@ -353,38 +704,5 @@ namespace SmallSteps.Tests.InfrastructureTest
             }
         }
 
-        [Fact]
-        public void Initialize_ShouldCreateStrictTables()
-        {
-            _database.Initialize();
-
-            using SqliteConnection connection = OpenConnection();
-            using SqliteCommand command = connection.CreateCommand();
-
-            command.CommandText = "PRAGMA table_list;";
-
-            HashSet<string> strictTables = [];
-
-            using SqliteDataReader reader = command.ExecuteReader();
-
-            while (reader.Read())
-            {
-                string schema = reader.GetString(0);
-                string name = reader.GetString(1);
-                long isStrict = reader.GetInt64(5);
-
-                if (schema == "main" &&
-                    name is "Trackers"
-                        or "FieldDefinitions"
-                        or "Entries"
-                        or "Responses" &&
-                    isStrict == 1)
-                {
-                    strictTables.Add(name);
-                }
-            }
-
-            Assert.Equal(4, strictTables.Count);
-        }
     }
 }

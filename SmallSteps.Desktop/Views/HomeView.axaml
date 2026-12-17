@@ -15,21 +15,37 @@ See the LICENSE file in the project root for full license details.
         ColumnDefinitions="*,*">
 
         <!-- Welcome header -->
-        <StackPanel Grid.Row="0" Grid.ColumnSpan="2" Classes="spacing-6">
-            <TextBlock Classes="page-title" Text="Welcome back!" />
-            <TextBlock Classes="welcome-message" Text="Ready to take another small step today?" />
-            <TextBlock Classes="date-label" Text="{Binding CurrentDateLabel}" />
-            <TextBlock Classes="caption wrapped" Text="{Binding DataNotice}" />
+        <StackPanel
+            Grid.Row="0"
+            Grid.ColumnSpan="2"
+            Classes="spacing-6">
+            <TextBlock
+                Classes="page-title"
+                Text="Welcome back!" />
+            <TextBlock
+                Classes="welcome-message"
+                Text="Ready to take another small step today?" />
+            <TextBlock
+                Classes="date-label"
+                Text="{Binding CurrentDateLabel}" />
+            <TextBlock
+                Classes="caption wrapped"
+                Text="{Binding DataNotice}" />
         </StackPanel>
 
         <!-- Today's trackers -->
-        <Grid Grid.Row="1" Grid.Column="0" RowDefinitions="Auto,*">
+        <Grid
+            Grid.Row="1"
+            Grid.Column="0"
+            RowDefinitions="Auto,*">
             <TextBlock
                 Grid.Row="0"
                 Classes="section-title section-heading"
                 Text="Your Trackers" />
 
-            <ScrollViewer Grid.Row="1" Classes="page-scroll">
+            <ScrollViewer
+                Grid.Row="1"
+                Classes="page-scroll">
                 <StackPanel Classes="spacing-12">
                     <ItemsControl ItemsSource="{Binding Trackers}">
                         <ItemsControl.ItemsPanel>
@@ -41,11 +57,23 @@ See the LICENSE file in the project root for full license details.
                             <DataTemplate x:DataType="vm:TrackerItemViewModel">
                                 <Border Classes="card compact">
                                     <Grid ColumnDefinitions="Auto,*,Auto">
-                                        <TextBlock Grid.Column="0" Classes="visual-icon item-icon" Text="{Binding Icon}" />
-                                        <StackPanel Grid.Column="1" Classes="spacing-4" VerticalAlignment="Center">
-                                            <TextBlock Classes="item-title wrapped" Text="{Binding Name}" />
-                                            <TextBlock Classes="caption wrapped" Text="{Binding Description}" />
-                                            <TextBlock Classes="caption" Text="{Binding EntryCountLabel}" />
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            Classes="visual-icon item-icon"
+                                            Text="{Binding Icon}" />
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            Classes="spacing-4"
+                                            VerticalAlignment="Center">
+                                            <TextBlock
+                                                Classes="item-title wrapped"
+                                                Text="{Binding Name}" />
+                                            <TextBlock
+                                                Classes="caption wrapped"
+                                                Text="{Binding Description}" />
+                                            <TextBlock
+                                                Classes="caption"
+                                                Text="{Binding EntryCountLabel}" />
                                         </StackPanel>
                                         <Button
                                             Grid.Column="2"
@@ -58,21 +86,30 @@ See the LICENSE file in the project root for full license details.
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Border Classes="card compact" IsVisible="{Binding HasNoTrackers}">
-                        <TextBlock Classes="subtitle wrapped" Text="No active trackers yet. Create your first tracker from My Trackers." />
+                    <Border
+                        Classes="card compact"
+                        IsVisible="{Binding HasNoTrackers}">
+                        <TextBlock
+                            Classes="subtitle wrapped"
+                            Text="No active trackers yet. Create your first tracker from My Trackers." />
                     </Border>
                 </StackPanel>
             </ScrollViewer>
         </Grid>
 
         <!-- Recent progress logs -->
-        <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*">
+        <Grid
+            Grid.Row="1"
+            Grid.Column="1"
+            RowDefinitions="Auto,*">
             <TextBlock
                 Grid.Row="0"
                 Classes="section-title section-heading"
                 Text="Recent Progress Logs" />
 
-            <ScrollViewer Grid.Row="1" Classes="page-scroll">
+            <ScrollViewer
+                Grid.Row="1"
+                Classes="page-scroll">
                 <StackPanel Classes="spacing-12">
                     <ItemsControl ItemsSource="{Binding RecentEntries}">
                         <ItemsControl.ItemsPanel>
@@ -84,19 +121,35 @@ See the LICENSE file in the project root for full license details.
                             <DataTemplate x:DataType="vm:EntryItemViewModel">
                                 <Border Classes="card compact">
                                     <Grid ColumnDefinitions="Auto,*">
-                                        <TextBlock Grid.Column="0" Classes="visual-icon item-icon" Text="📝" />
-                                        <StackPanel Grid.Column="1" Classes="spacing-4" VerticalAlignment="Center">
-                                            <TextBlock Classes="item-title wrapped" Text="{Binding TrackerName}" />
-                                            <TextBlock Classes="caption" Text="{Binding DateLabel}" />
-                                            <TextBlock Classes="caption wrapped" Text="{Binding Summary}" />
+                                        <TextBlock
+                                            Grid.Column="0"
+                                            Classes="visual-icon item-icon"
+                                            Text="📝" />
+                                        <StackPanel
+                                            Grid.Column="1"
+                                            Classes="spacing-4"
+                                            VerticalAlignment="Center">
+                                            <TextBlock
+                                                Classes="item-title wrapped"
+                                                Text="{Binding TrackerName}" />
+                                            <TextBlock
+                                                Classes="caption"
+                                                Text="{Binding DateLabel}" />
+                                            <TextBlock
+                                                Classes="caption wrapped"
+                                                Text="{Binding Summary}" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <Border Classes="card compact" IsVisible="{Binding HasNoRecentEntries}">
-                        <TextBlock Classes="subtitle wrapped" Text="Your recent progress logs will appear here after you add an entry." />
+                    <Border
+                        Classes="card compact"
+                        IsVisible="{Binding HasNoRecentEntries}">
+                        <TextBlock
+                            Classes="subtitle wrapped"
+                            Text="Your recent progress logs will appear here after you add an entry." />
                     </Border>
                 </StackPanel>
             </ScrollViewer>

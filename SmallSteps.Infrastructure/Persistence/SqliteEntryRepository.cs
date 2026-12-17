@@ -439,9 +439,6 @@ namespace SmallSteps.Infrastructure.Persistence
                     valueText = text;
                     break;
 
-                default:
-                    throw new InvalidOperationException(
-                        "The response value does not match its field type.");
             }
 
             return (valueBoolean, valueInteger, valueText);

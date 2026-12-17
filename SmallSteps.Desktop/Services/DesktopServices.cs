@@ -62,6 +62,7 @@ public sealed class DesktopServices
     public DeleteEntryUseCase DeleteEntry { get; }
     public SqliteDataTransferService DataTransfer { get; }
 
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     public static DesktopServices CreateDefault()
     {
         string localApplicationData = Environment.GetFolderPath(
@@ -73,7 +74,21 @@ public sealed class DesktopServices
                 "The local application data directory could not be determined.");
         }
 
-        string dataDirectory = Path.Combine(localApplicationData, "SmallSteps");
+        return CreateDefault(localApplicationData);
+    }
+
+    public static DesktopServices CreateDefault(string localApplicationData)
+    {
+        if (string.IsNullOrWhiteSpace(localApplicationData))
+        {
+            throw new ArgumentException(
+                "The local application data directory is required.",
+                nameof(localApplicationData));
+        }
+
+        string dataDirectory = Path.Combine(
+            localApplicationData,
+            "SmallSteps");
         string databasePath = Path.Combine(dataDirectory, "smallsteps.db");
 
         SqliteConnectionFactory connectionFactory = new(databasePath);

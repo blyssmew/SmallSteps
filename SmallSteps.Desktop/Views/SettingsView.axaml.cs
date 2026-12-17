@@ -13,20 +13,29 @@ namespace SmallSteps.Desktop.Views;
 
 public partial class SettingsView : UserControl
 {
+    public IStorageProvider? StorageProviderOverride { get; set; }
+
     public SettingsView()
     {
         InitializeComponent();
     }
 
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     private async void ExportJson_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         SettingsViewModel? viewModel = DataContext as SettingsViewModel;
-        IStorageProvider? storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        IStorageProvider? storage = StorageProviderOverride
+            ?? TopLevel.GetTopLevel(this)?.StorageProvider;
         if (viewModel is null || storage is null)
         {
             return;
         }
 
+        await ExportJsonAsync(viewModel, storage);
+    }
+
+    public async Task ExportJsonAsync(SettingsViewModel viewModel, IStorageProvider storage)
+    {
         try
         {
             IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -60,15 +69,22 @@ public partial class SettingsView : UserControl
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     private async void ExportCsv_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         SettingsViewModel? viewModel = DataContext as SettingsViewModel;
-        IStorageProvider? storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        IStorageProvider? storage = StorageProviderOverride
+            ?? TopLevel.GetTopLevel(this)?.StorageProvider;
         if (viewModel is null || storage is null)
         {
             return;
         }
 
+        await ExportCsvAsync(viewModel, storage);
+    }
+
+    public async Task ExportCsvAsync(SettingsViewModel viewModel, IStorageProvider storage)
+    {
         try
         {
             IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
@@ -102,15 +118,22 @@ public partial class SettingsView : UserControl
         }
     }
 
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     private async void ImportJson_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         SettingsViewModel? viewModel = DataContext as SettingsViewModel;
-        IStorageProvider? storage = TopLevel.GetTopLevel(this)?.StorageProvider;
+        IStorageProvider? storage = StorageProviderOverride
+            ?? TopLevel.GetTopLevel(this)?.StorageProvider;
         if (viewModel is null || storage is null || !viewModel.IsImportConfirmationVisible)
         {
             return;
         }
 
+        await ImportJsonAsync(viewModel, storage);
+    }
+
+    public async Task ImportJsonAsync(SettingsViewModel viewModel, IStorageProvider storage)
+    {
         try
         {
             IReadOnlyList<IStorageFile> files = await storage.OpenFilePickerAsync(new FilePickerOpenOptions

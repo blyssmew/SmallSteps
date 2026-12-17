@@ -68,11 +68,6 @@ namespace SmallSteps.Console.ConsoleUI
             Console.ReadLine();
         }
 
-        public static void ClearScreen()
-        {
-            Console.Clear();
-            Console.Write("\u001b[H\u001b[2J\u001b[3J");
-            Console.SetCursorPosition(0, 0);
-        }
+        public static void ClearScreen() => ConsoleScreen.Clear();
     }
 }

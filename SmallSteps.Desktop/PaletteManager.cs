@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
@@ -29,7 +30,7 @@ public enum AppThemeMode
 
 public static class PaletteManager
 {
-    private static ResourceInclude? _activePalette;
+    private static readonly ConditionalWeakTable<Avalonia.Application, ResourceInclude> ActivePalettes = new();
 
     private static readonly Dictionary<AppPalette, Uri> Palettes = new()
     {
@@ -80,17 +81,19 @@ public static class PaletteManager
             throw new ArgumentOutOfRangeException(nameof(palette));
         }
 
-        if (_activePalette is not null)
+        if (ActivePalettes.TryGetValue(app, out ResourceInclude? activePalette))
         {
-            app.Resources.MergedDictionaries.Remove(_activePalette);
+            app.Resources.MergedDictionaries.Remove(activePalette);
         }
 
-        _activePalette = new ResourceInclude(source)
+        ResourceInclude paletteInclude = new(source)
         {
             Source = source
         };
 
-        app.Resources.MergedDictionaries.Add(_activePalette);
+        app.Resources.MergedDictionaries.Add(paletteInclude);
+        ActivePalettes.Remove(app);
+        ActivePalettes.Add(app, paletteInclude);
     }
 
     public static void SetPalette(AppPalette palette)

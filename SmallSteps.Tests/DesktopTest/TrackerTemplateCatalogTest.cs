@@ -4,6 +4,9 @@
 namespace SmallSteps.Tests.DesktopTest;
 
 using SmallSteps.Desktop.ViewModels;
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using SmallSteps.Domain.Fields;
 
 public sealed class TrackerTemplateCatalogTest
@@ -52,4 +55,43 @@ public sealed class TrackerTemplateCatalogTest
         Assert.Equal(FieldType.Text, field.Type);
         Assert.Equal(0, field.DisplayOrder);
     }
+    [Fact]
+    public void TemplateDefinition_ShouldCopyInputsAndRejectNullFields()
+    {
+        List<(string FieldName, FieldType Type)> suppliedFields =
+        [
+            ("Notes", FieldType.Text),
+            ("Minutes", FieldType.Duration)
+        ];
+
+        TrackerTemplateDefinition definition = new(
+            "Custom",
+            "Suggested",
+            "🧪",
+            "Description",
+            "Help",
+            suppliedFields);
+
+        suppliedFields.Clear();
+
+        Assert.Equal("Custom", definition.Name);
+        Assert.Equal("Suggested", definition.SuggestedTrackerName);
+        Assert.Equal("🧪", definition.Icon);
+        Assert.Equal("Description", definition.Description);
+        Assert.Equal("Help", definition.HelpText);
+        Assert.Equal(2, definition.Fields.Count);
+        Assert.Equal(new[] { 0, 1 }, definition.CreateFields().Select(field => field.DisplayOrder));
+        Assert.Throws<ArgumentNullException>(() => new TrackerTemplateDefinition(
+            "Custom", "Suggested", "🧪", "Description", "Help", null!));
+    }
+
+    [Fact]
+    public void GetByName_ShouldRejectBlankAndUnknownTemplateNames()
+    {
+        Assert.Throws<ArgumentNullException>(() => TrackerTemplateCatalog.GetByName(null!));
+        Assert.Throws<ArgumentException>(() => TrackerTemplateCatalog.GetByName(string.Empty));
+        Assert.Throws<ArgumentException>(() => TrackerTemplateCatalog.GetByName("   "));
+        Assert.Throws<ArgumentException>(() => TrackerTemplateCatalog.GetByName("vocalisation"));
+    }
+
 }

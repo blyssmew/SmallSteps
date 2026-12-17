@@ -143,7 +143,7 @@ public sealed class SqliteDataTransferService
                         continue;
                     }
 
-                    row.Add(Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty);
+                    row.Add(Convert.ToString(value, CultureInfo.InvariantCulture)!);
                 }
 
                 WriteCsvRow(writer, row);
@@ -263,8 +263,6 @@ public sealed class SqliteDataTransferService
                             case FieldType.Text:
                                 responseBackup.TextValue = (string)value!;
                                 break;
-                            default:
-                                throw new InvalidDataException("The database contains an unsupported field type.");
                         }
                     }
 

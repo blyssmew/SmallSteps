@@ -102,5 +102,41 @@ namespace SmallSteps.Tests.ApplicationTest.Trackers
 
             Assert.Contains(_tracker, _repository.GetAll());
         }
+
+        [Fact]
+        public void Archive_ShouldRejectEmptyTrackerId()
+        {
+            ArchiveTrackerUseCase useCase = new(_repository);
+
+            ArgumentException exception = Assert.Throws<ArgumentException>(
+                () => useCase.Execute(Guid.Empty));
+
+            Assert.Equal("trackerId", exception.ParamName);
+            Assert.Contains("cannot be empty", exception.Message);
+        }
+
+        [Fact]
+        public void Rename_ShouldRejectEmptyTrackerId()
+        {
+            RenameTrackerUseCase useCase = new(_repository);
+
+            ArgumentException exception = Assert.Throws<ArgumentException>(
+                () => useCase.Execute(Guid.Empty, "New name"));
+
+            Assert.Equal("trackerId", exception.ParamName);
+            Assert.Contains("cannot be empty", exception.Message);
+        }
+
+        [Fact]
+        public void Restore_ShouldRejectEmptyTrackerId()
+        {
+            RestoreTrackerUseCase useCase = new(_repository);
+
+            ArgumentException exception = Assert.Throws<ArgumentException>(
+                () => useCase.Execute(Guid.Empty));
+
+            Assert.Equal("trackerId", exception.ParamName);
+            Assert.Contains("cannot be empty", exception.Message);
+        }
     }
 }

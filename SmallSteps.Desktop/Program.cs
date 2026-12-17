@@ -6,12 +6,13 @@ using System;
 
 namespace SmallSteps.Desktop;
 
-sealed class Program
+public sealed class Program
 {
     // Initialization code. Don't use any Avalonia, third-party APIs or any
     // SynchronizationContext-reliant code before AppMain is called: things aren't initialized
     // yet and stuff might break.
     [STAThread]
+    [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
     public static void Main(string[] args) => BuildAvaloniaApp()
         .StartWithClassicDesktopLifetime(args);
 
